@@ -1,0 +1,3 @@
+# Keep zip4j classes used via runtime reflection
+-keep class net.lingala.zip4j.** { *; }
+-dontwarn net.lingala.zip4j.**

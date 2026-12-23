@@ -1,0 +1,91 @@
+name: Android CI Build
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    tags:
+      - "v*"
+  pull_request:
+    branches: [ "main", "master" ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/debug/app-debug.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Decode Keystore
+        if: github.event_name == 'push'
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > app/release.jks
+
+      - name: Build Release APK
+        if: github.event_name == 'push'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease
+
+      - name: Upload Release APK
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/release/app-release.apk
+          archive: false
+          if-no-files-found: error
+
+      - name: Extract Tag Message
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
+          
+          if [ "$(git cat-file -t "$GITHUB_REF")" = "tag" ]; then
+            echo "Using annotated tag message"
+            git for-each-ref \
+              --format='%(contents)' "$GITHUB_REF" |
+              sed '/^-----BEGIN .*SIGNATURE-----$/,$d' \
+              > release-notes.md
+          else
+            echo "Using commit message as fallback"
+            git log -1 --format=%B "$GITHUB_REF" > release-notes.md
+          fi
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: app/build/outputs/apk/release/app-release.apk
+          body_path: release-notes.md
+          generate_release_notes: false
+          fail_on_unmatched_files: true

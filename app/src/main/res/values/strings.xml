@@ -1,0 +1,217 @@
+<resources>
+    <string name="app_name">Notes</string>
+
+    <!-- Navigation / Drawer -->
+    <string name="nav_notes">Notes</string>
+    <string name="nav_trash">Recycle bin</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_about">About</string>
+    <string name="cd_open_drawer">Open navigation menu</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_close">Close</string>
+
+    <!-- Home -->
+    <string name="search_placeholder">Search notes</string>
+    <string name="filter_days_only">Days only</string>
+    <string name="section_pinned">Pinned</string>
+    <string name="section_others">All notes</string>
+    <string name="empty_notes_title">No notes yet</string>
+    <string name="empty_notes_subtitle">Tap a button in the corner to create a note, checklist, or countdown.</string>
+    <string name="empty_search_title">No matching notes</string>
+    <string name="empty_search_subtitle">Try another keyword or clear your filters.</string>
+    <string name="fab_new_note">New note</string>
+    <string name="fab_new_todo">New to-do</string>
+    <string name="fab_new_days">New days counter</string>
+    <string name="untitled_note">Untitled</string>
+    <string name="note_preview_audio">Audio recording</string>
+    <string name="note_preview_image">Image</string>
+    <string name="note_preview_todo_progress">%1$d/%2$d done</string>
+
+    <!-- Multi-select actions -->
+    <string name="selected_count">%1$d selected</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_pin">Pin</string>
+    <string name="action_unpin">Unpin</string>
+    <string name="action_move_to_trash">Move to recycle bin</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_delete_forever">Delete permanently</string>
+    <string name="action_empty_trash">Empty recycle bin</string>
+    <string name="action_share">Share</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_ok">OK</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_add">Add</string>
+    <string name="copied_to_clipboard">Copied to clipboard</string>
+    <string name="moved_to_trash_count">Moved %1$d item(s) to recycle bin</string>
+    <string name="restored_count">Restored %1$d item(s)</string>
+    <string name="deleted_count">Deleted %1$d item(s) permanently</string>
+
+    <!-- Recycle bin -->
+    <string name="trash_empty_title">Recycle bin is empty</string>
+    <string name="trash_empty_subtitle">Deleted notes stay here until you restore or permanently remove them.</string>
+    <string name="trash_deleted_on">Deleted %1$s</string>
+    <string name="trash_empty_confirm_title">Empty recycle bin?</string>
+    <string name="trash_empty_confirm_body">All %1$d note(s) and their unused attachments will be permanently deleted.</string>
+    <string name="trash_delete_selected_title">Delete selected permanently?</string>
+    <string name="trash_delete_selected_body">%1$d note(s) cannot be recovered after permanent deletion.</string>
+
+    <!-- Editor -->
+    <string name="editor_title_hint">Title</string>
+    <string name="editor_body_hint">Start writing…</string>
+    <string name="editor_add_attachment">Insert</string>
+    <string name="editor_more_actions">More actions</string>
+    <string name="editor_insert_image">Image</string>
+    <string name="editor_record_audio">Record audio</string>
+    <string name="editor_pick_audio">Audio file</string>
+    <string name="editor_insert_todo">To-do list</string>
+    <string name="editor_insert_days">Days counter</string>
+    <string name="editor_todo_add_item">Add item</string>
+    <string name="editor_todo_item_hint">To-do item</string>
+    <string name="editor_remove_block">Remove block</string>
+    <string name="editor_pin_note">Pin note</string>
+    <string name="editor_unpin_note">Unpin note</string>
+    <string name="editor_saved_at">Edited %1$s</string>
+    <string name="editor_note_moved_to_trash">Moved to recycle bin</string>
+    <string name="editor_import_failed">Failed to import attachment</string>
+    <string name="editor_share_chooser">Share note</string>
+    <string name="editor_mic_permission_denied">Microphone permission is required to record audio.</string>
+    <string name="editor_recording_title">Record voice memo</string>
+    <string name="editor_recording_start">Start</string>
+    <string name="editor_recording_stop_save">Save recording</string>
+    <string name="editor_recording_discard">Discard</string>
+    <string name="editor_recording_in_progress">Recording…</string>
+    <string name="editor_recording_failed">Unable to start audio recording</string>
+    <string name="editor_search_hint">Find in note</string>
+    <string name="editor_search_action">Find in note</string>
+    <string name="editor_search_prev">Previous match</string>
+    <string name="editor_search_next">Next match</string>
+    <string name="editor_search_no_matches">0/0</string>
+    <string name="editor_move_up">Move up</string>
+    <string name="editor_move_down">Move down</string>
+    <string name="editor_reorder_handle">Drag to reorder</string>
+    <string name="editor_todo_section_title">To-do list</string>
+
+    <!-- Days / Countdown / Count-up -->
+    <string name="days_label_hint">Event name</string>
+    <string name="days_pick_date">Pick date</string>
+    <string name="days_mode_countdown">Countdown</string>
+    <string name="days_mode_countup">Count up</string>
+    <string name="days_mode_auto">Auto</string>
+    <string name="days_remaining_format">%1$d days left</string>
+    <string name="days_remaining_one">1 day left</string>
+    <string name="days_today">Today</string>
+    <string name="days_elapsed_format">%1$d days elapsed</string>
+    <string name="days_elapsed_one">1 day elapsed</string>
+    <string name="days_since_label">Since %1$s</string>
+    <string name="days_until_label">Until %1$s</string>
+    <string name="days_notify_toggle">Notify on date</string>
+    <string name="days_notify_time">Reminder time</string>
+    <string name="days_notification_channel">Days reminders</string>
+    <string name="days_notification_channel_desc">Alerts when a countdown reaches its target date</string>
+    <string name="days_notification_title">Today is %1$s</string>
+    <string name="days_notification_body">Your countdown has arrived.</string>
+    <string name="days_notification_default_event">your scheduled event</string>
+
+    <!-- Audio Playback -->
+    <string name="audio_notification_channel">Audio playback</string>
+    <string name="audio_notification_channel_desc">Media controls for playing note audio attachments</string>
+    <string name="audio_play">Play</string>
+    <string name="audio_pause">Pause</string>
+    <string name="audio_stop">Stop</string>
+    <string name="audio_default_title">Voice memo</string>
+    <string name="audio_playback_error">Failed to play audio</string>
+
+    <!-- Image Viewer -->
+    <string name="image_viewer_close">Close image</string>
+    <string name="image_viewer_load_error">Unable to display image</string>
+
+    <!-- Settings -->
+    <string name="settings_section_display">Display</string>
+    <string name="settings_view_mode">Layout</string>
+    <string name="settings_view_list">List</string>
+    <string name="settings_view_grid">Grid</string>
+    <string name="settings_pure_black">Pure black background</string>
+    <string name="settings_pure_black_desc">Use true black surfaces when system dark mode is active</string>
+    <string name="settings_editor_font_size">Editor font size</string>
+    <string name="settings_editor_font_size_value">%1$d sp</string>
+    <string name="settings_home_font_size">Home note font size</string>
+    <string name="settings_preview_lines">Preview lines</string>
+    <string name="settings_preview_lines_value">%1$d lines</string>
+    <string name="settings_editor_font_preview">The quick brown fox jumps over the lazy dog.\nSample editor body text 1234567890</string>
+    <string name="settings_home_font_preview_title">Sample note title</string>
+    <string name="settings_home_font_preview_body">This is how note previews appear on your home screen.</string>
+    <string name="editor_delete_forever_title">Delete note permanently?</string>
+    <string name="editor_delete_forever_body">This note cannot be recovered after permanent deletion.</string>
+    <string name="settings_section_security">Security</string>
+    <string name="settings_block_screenshots">Block screenshots</string>
+    <string name="settings_block_screenshots_desc">Prevent screen capture and hide app preview in recents</string>
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_app_lock_desc">Require fingerprint or device lock screen to open Notes</string>
+    <string name="settings_app_lock_unavailable">No fingerprint or screen lock is configured on this device.</string>
+    <string name="settings_auth_title_enable">Enable app lock</string>
+    <string name="settings_auth_title_disable">Disable app lock</string>
+    <string name="settings_auth_subtitle">Verify your identity to change this security setting.</string>
+    <string name="settings_auth_failed">Authentication canceled or failed</string>
+
+    <string name="settings_section_backup">Backup &amp; restore</string>
+    <string name="settings_auto_backup">Auto backup</string>
+    <string name="settings_auto_backup_desc">Periodically save a full backup ZIP to the selected folder</string>
+    <string name="settings_backup_dir">Backup directory</string>
+    <string name="settings_backup_dir_unset">Not set</string>
+    <string name="settings_backup_dir_pick_hint">Select a folder before enabling auto backup</string>
+    <string name="settings_backup_password">Backup archive password</string>
+    <string name="settings_backup_password_set">Password protected (AES-256)</string>
+    <string name="settings_backup_password_unset">None (unencrypted ZIP)</string>
+    <string name="settings_backup_password_hint">Password</string>
+    <string name="settings_backup_password_confirm_hint">Confirm password</string>
+    <string name="settings_backup_password_mismatch">Passwords do not match</string>
+    <string name="settings_backup_password_clear">Clear password</string>
+    <string name="settings_backup_password_desc">Leave empty to create an unencrypted archive.</string>
+    <string name="settings_export_zip">Export backup ZIP</string>
+    <string name="settings_export_zip_desc">Includes SQLite database and all attachment files</string>
+    <string name="settings_import_zip">Import backup ZIP</string>
+    <string name="settings_import_zip_desc">Replaces current notes and attachments with backup contents</string>
+    <string name="settings_import_password_title">Enter backup password</string>
+    <string name="settings_import_password_desc">This archive is encrypted. Enter its password to restore.</string>
+    <string name="settings_import_confirm_title">Restore backup?</string>
+    <string name="settings_import_confirm_body">Current notes and attachments will be replaced by the imported archive.</string>
+    <string name="settings_last_backup">Last backup: %1$s</string>
+    <string name="settings_backup_success">Backup exported successfully</string>
+    <string name="settings_backup_failed">Backup export failed: %1$s</string>
+    <string name="settings_import_success">Backup restored successfully</string>
+    <string name="settings_import_failed">Backup restore failed: %1$s</string>
+    <string name="settings_import_wrong_password">Incorrect password or corrupted archive</string>
+    <string name="settings_storage_gc">Clean unused attachments</string>
+    <string name="settings_storage_gc_desc">Remove orphaned deduplicated files (%1$d cached files)</string>
+    <string name="settings_storage_gc_done">Removed %1$d unused file(s)</string>
+
+    <string name="settings_section_updates">Updates</string>
+    <string name="settings_auto_check_updates">Check for updates automatically</string>
+    <string name="settings_check_updates_now">Check for GitHub release updates</string>
+    <string name="settings_checking_updates">Checking…</string>
+    <string name="settings_up_to_date">You are on the latest version (%1$s)</string>
+    <string name="settings_update_failed">Failed to check for updates: %1$s</string>
+    <string name="settings_update_available_title">Update available: %1$s</string>
+    <string name="settings_update_available_open">Open release</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_desc">Version %1$s · Source &amp; license</string>
+
+    <!-- Lock Screen -->
+    <string name="lock_title">Notes is locked</string>
+    <string name="lock_subtitle">Authenticate to access your notes.</string>
+    <string name="lock_unlock_button">Unlock</string>
+    <string name="lock_auth_title">Unlock Notes</string>
+    <string name="lock_auth_subtitle">Use fingerprint or device credentials to continue.</string>
+
+    <!-- About -->
+    <string name="about_version">Version %1$s</string>
+    <string name="about_license">Licensed under GNU GPL v3.0</string>
+    <string name="about_github">GitHub repository</string>
+    <string name="about_github_url">https://github.com/cubewhy/NotesApp</string>
+    <string name="about_description">A local-first notes, checklists, and days counter app backed by SQLite with deduplicated attachments and encrypted archive backups.</string>
+</resources>

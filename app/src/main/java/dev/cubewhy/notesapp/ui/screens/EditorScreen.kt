@@ -1,0 +1,1320 @@
+package dev.cubewhy.notesapp.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import dev.cubewhy.notesapp.R
+import dev.cubewhy.notesapp.core.DateUtils
+import dev.cubewhy.notesapp.data.AttachmentKind
+import dev.cubewhy.notesapp.data.AttachmentStore
+import dev.cubewhy.notesapp.data.DaysEntry
+import dev.cubewhy.notesapp.data.NoteAttachment
+import dev.cubewhy.notesapp.data.NoteDetail
+import dev.cubewhy.notesapp.data.NotesRepository
+import dev.cubewhy.notesapp.data.TodoItem
+import dev.cubewhy.notesapp.media.AudioPlaybackController
+import dev.cubewhy.notesapp.ui.components.AudioPlayerCard
+import dev.cubewhy.notesapp.ui.components.ConfirmActionDialog
+import dev.cubewhy.notesapp.ui.components.EditableDaysCard
+import dev.cubewhy.notesapp.ui.components.SwipeableSnackbarHost
+import dev.cubewhy.notesapp.ui.components.VoiceRecorderDialog
+import dev.cubewhy.notesapp.ui.components.ZoomableImageViewer
+import dev.cubewhy.notesapp.ui.editor.EditorBlockKeys
+import dev.cubewhy.notesapp.ui.editor.NoteEditorHistory
+import dev.cubewhy.notesapp.ui.theme.AmberPin
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val editorPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+private data class EditorMatch(
+    val fieldKey: String,
+    val start: Int,
+    val end: Int
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditorScreen(
+    initialNote: NoteDetail,
+    isExistingNote: Boolean,
+    editorFontSizeSp: Int,
+    repository: NotesRepository,
+    attachmentStore: AttachmentStore,
+    audioPlayback: AudioPlaybackController,
+    onSuppressNextLock: () -> Unit,
+    onRemindersChanged: () -> Unit,
+    onBack: () -> Unit,
+    onMovedToTrash: () -> Unit,
+    onDeletedForever: () -> Unit
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scrollState = rememberScrollState()
+    val bodyFocusRequester = remember { FocusRequester() }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    val history = remember(initialNote.id) { NoteEditorHistory(initialNote) }
+    val uiState by history.state.collectAsState()
+    val note = uiState.note
+    val playbackState by audioPlayback.state.collectAsState()
+
+    var showInsertSheet by remember { mutableStateOf(false) }
+    var showMenuSheet by remember { mutableStateOf(false) }
+    var showRecorderDialog by remember { mutableStateOf(false) }
+    var showDeleteForeverDialog by remember { mutableStateOf(false) }
+    var viewingImage by remember { mutableStateOf<NoteAttachment?>(null) }
+    var isExiting by remember { mutableStateOf(false) }
+    var movedToTrash by remember { mutableStateOf(false) }
+
+    var searchActive by remember { mutableStateOf(false) }
+    var inNoteQuery by remember { mutableStateOf("") }
+    var activeMatchIndex by remember { mutableIntStateOf(0) }
+
+    val backProgress = remember { Animatable(0f) }
+
+    val orderedBlockKeys = remember(note.daysEntries, note.todoItems, note.blockOrder) {
+        EditorBlockKeys.resolveOrder(note)
+    }
+
+    val searchMatches = remember(note, orderedBlockKeys, inNoteQuery, searchActive) {
+        if (!searchActive || inNoteQuery.isBlank()) {
+            emptyList()
+        } else {
+            collectMatches(note, orderedBlockKeys, inNoteQuery)
+        }
+    }
+
+    LaunchedEffect(searchMatches.size) {
+        activeMatchIndex = if (searchMatches.isEmpty()) 0 else activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
+    }
+
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            delay(80L)
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
+
+    // Keep hashes referenced by this editor session (including undo stack) safe from GC.
+    LaunchedEffect(uiState.note.attachments) {
+        attachmentStore.protectHashes(history.trackedAttachmentHashes())
+    }
+
+    // Safety-net persistence if EditorScreen leaves composition unexpectedly (e.g. external navigation).
+    DisposableEffect(Unit) {
+        onDispose {
+            val tracked = history.trackedAttachmentHashes()
+            attachmentStore.clearProtectedHashes(tracked)
+            if (!isExiting && !movedToTrash) {
+                val snapshot = history.currentNote
+                val dirty = history.isDirty
+                editorPersistenceScope.launch {
+                    if (snapshot.isMeaningfullyEmpty() && !isExistingNote) {
+                        attachmentStore.collectGarbage()
+                    } else if (dirty) {
+                        repository.saveNote(snapshot, runGc = true)
+                    }
+                }
+            }
+        }
+    }
+
+    // Auto-save debounced changes for non-empty notes.
+    LaunchedEffect(note, uiState.isDirty) {
+        if (!uiState.isDirty) return@LaunchedEffect
+        delay(500L)
+        if (!note.isMeaningfullyEmpty() || isExistingNote) {
+            val savedAt = repository.saveNote(note, runGc = false, touchUpdatedAt = true)
+            history.markSaved(savedAt)
+            onRemindersChanged()
+        }
+    }
+
+    LaunchedEffect(playbackState.error) {
+        val err = playbackState.error ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(err)
+        audioPlayback.clearError()
+    }
+
+    fun persistAndExit() {
+        if (isExiting) return
+        isExiting = true
+        scope.launch {
+            val current = history.currentNote
+            val dirty = history.isDirty
+            attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
+            if (current.isMeaningfullyEmpty() && !isExistingNote) {
+                attachmentStore.collectGarbage()
+            } else if (dirty) {
+                val savedAt = repository.saveNote(current, runGc = true, touchUpdatedAt = true)
+                history.markSaved(savedAt)
+                onRemindersChanged()
+            } else {
+                // Note was not modified since opening/last save: preserve updatedAt untouched.
+                attachmentStore.collectGarbage()
+            }
+            onBack()
+        }
+    }
+
+    // Predictive back gesture: close search bar first if open; otherwise save and navigate back smoothly.
+    PredictiveBackHandler(
+        enabled = viewingImage == null && !showInsertSheet && !showMenuSheet && !showRecorderDialog && !showDeleteForeverDialog
+    ) { progressFlow ->
+        if (searchActive) {
+            try {
+                progressFlow.collect { /* no-op */ }
+                searchActive = false
+                inNoteQuery = ""
+            } catch (_: CancellationException) {
+                // Keep search bar open on canceled back gesture.
+            }
+            return@PredictiveBackHandler
+        }
+        try {
+            progressFlow.collect { event ->
+                backProgress.snapTo(event.progress)
+            }
+            backProgress.snapTo(0f)
+            persistAndExit()
+        } catch (_: CancellationException) {
+            backProgress.animateTo(0f, spring(stiffness = 400f))
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            attachmentStore.importFromUri(uri, AttachmentKind.IMAGE)
+                .onSuccess { attachment -> history.addAttachment(attachment) }
+                .onFailure {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.editor_import_failed))
+                }
+        }
+    }
+
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            attachmentStore.importFromUri(uri, AttachmentKind.AUDIO)
+                .onSuccess { attachment -> history.addAttachment(attachment) }
+                .onFailure {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.editor_import_failed))
+                }
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showRecorderDialog = true
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(resources.getString(R.string.editor_mic_permission_denied))
+            }
+        }
+    }
+
+    fun launchRecordAudio() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            showRecorderDialog = true
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun shareCurrentNote() {
+        val current = history.currentNote
+        val text = repository.formatNoteAsPlainText(current)
+        val files = current.attachments
+            .map { attachmentStore.fileFor(it) to it.mimeType }
+            .filter { (file, _) -> file.exists() }
+
+        onSuppressNextLock()
+        val intent = if (files.size == 1) {
+            val (file, mime) = files.first()
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text.ifBlank { current.title })
+            }
+        }
+        val chooser = Intent.createChooser(intent, resources.getString(R.string.editor_share_chooser))
+        runCatching { context.startActivity(chooser) }
+    }
+
+    fun ensureNotificationPermissionIfNeeded(entry: DaysEntry) {
+        if (!entry.notifyEnabled) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    val matchBgColor = MaterialTheme.colorScheme.tertiaryContainer
+    val matchFgColor = MaterialTheme.colorScheme.onTertiaryContainer
+    val activeMatchBgColor = MaterialTheme.colorScheme.primary
+    val activeMatchFgColor = MaterialTheme.colorScheme.onPrimary
+    val activeMatch = searchMatches.getOrNull(activeMatchIndex)
+
+    fun highlightTransformation(fieldKey: String): VisualTransformation {
+        if (!searchActive || inNoteQuery.isBlank()) return VisualTransformation.None
+        return HighlightSearchTransformation(
+            query = inNoteQuery,
+            activeRange = if (activeMatch?.fieldKey == fieldKey) activeMatch.start until activeMatch.end else null,
+            matchBg = matchBgColor,
+            matchFg = matchFgColor,
+            activeBg = activeMatchBgColor,
+            activeFg = activeMatchFgColor
+        )
+    }
+
+    val imageAttachments = remember(note.attachments) {
+        note.attachments.filter { it.kind == AttachmentKind.IMAGE }
+    }
+    val audioAttachments = remember(note.attachments) {
+        note.attachments.filter { it.kind == AttachmentKind.AUDIO }
+    }
+    val daysByKey = remember(note.daysEntries) {
+        note.daysEntries.associateBy { EditorBlockKeys.daysKey(it.id) }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = backProgress.value
+                val scale = 1f - p * 0.06f
+                scaleX = scale
+                scaleY = scale
+                translationX = p * 48f
+            }
+    ) {
+        Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                Column {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = { persistAndExit() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back)
+                                )
+                            }
+                        },
+                        title = {},
+                        actions = {
+                            if (note.isPinned) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PushPin,
+                                    contentDescription = stringResource(R.string.section_pinned),
+                                    tint = AmberPin,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    searchActive = !searchActive
+                                    if (!searchActive) {
+                                        inNoteQuery = ""
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = stringResource(R.string.editor_search_action)
+                                )
+                            }
+                        }
+                    )
+
+                    AnimatedVisibility(
+                        visible = searchActive,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        EditorSearchBar(
+                            query = inNoteQuery,
+                            matchCount = searchMatches.size,
+                            activeIndex = activeMatchIndex,
+                            focusRequester = searchFocusRequester,
+                            onQueryChange = {
+                                inNoteQuery = it
+                                activeMatchIndex = 0
+                            },
+                            onPrevious = {
+                                if (searchMatches.isNotEmpty()) {
+                                    activeMatchIndex = (activeMatchIndex - 1 + searchMatches.size) % searchMatches.size
+                                }
+                            },
+                            onNext = {
+                                if (searchMatches.isNotEmpty()) {
+                                    activeMatchIndex = (activeMatchIndex + 1) % searchMatches.size
+                                }
+                            },
+                            onClose = {
+                                searchActive = false
+                                inNoteQuery = ""
+                            }
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val viewportMinHeight = maxHeight
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scrollState)
+                                .heightIn(min = viewportMinHeight)
+                                .padding(horizontal = 18.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PlainField(
+                            value = note.title,
+                            onValueChange = { history.updateTitle(it) },
+                            placeholder = stringResource(R.string.editor_title_hint),
+                            textStyle = MaterialTheme.typography.headlineSmall.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            visualTransformation = highlightTransformation(FIELD_TITLE),
+                            singleLine = false
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.editor_saved_at,
+                                DateUtils.formatDateTime(note.updatedAt)
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    val canReorderBlocks = orderedBlockKeys.size > 1
+                    orderedBlockKeys.forEachIndexed { blockIndex, blockKey ->
+                        if (blockKey == EditorBlockKeys.TODO_LIST && note.todoItems.isNotEmpty()) {
+                            TodoSection(
+                                items = note.todoItems,
+                                canMoveBlockUp = canReorderBlocks && blockIndex > 0,
+                                canMoveBlockDown = canReorderBlocks && blockIndex < orderedBlockKeys.lastIndex,
+                                showBlockReorderControls = canReorderBlocks,
+                                onMoveBlockUp = { history.moveBlock(blockIndex, blockIndex - 1) },
+                                onMoveBlockDown = { history.moveBlock(blockIndex, blockIndex + 1) },
+                                itemVisualTransformation = { itemId ->
+                                    highlightTransformation("$FIELD_TODO_PREFIX$itemId")
+                                },
+                                fontSizeSp = editorFontSizeSp,
+                                onToggle = { history.toggleTodoItem(it) },
+                                onTextChange = { id, text -> history.updateTodoText(id, text) },
+                                onMoveItemUp = { idx -> history.moveTodoItem(idx, idx - 1) },
+                                onMoveItemDown = { idx -> history.moveTodoItem(idx, idx + 1) },
+                                onRemove = { history.removeTodoItem(it) },
+                                onAddItem = { history.addTodoItem("") }
+                            )
+                        } else {
+                            val entry = daysByKey[blockKey]
+                            if (entry != null) {
+                                EditableDaysCard(
+                                    entry = entry,
+                                    canMoveUp = canReorderBlocks && blockIndex > 0,
+                                    canMoveDown = canReorderBlocks && blockIndex < orderedBlockKeys.lastIndex,
+                                    onMoveUp = if (canReorderBlocks) {
+                                        { history.moveBlock(blockIndex, blockIndex - 1) }
+                                    } else null,
+                                    onMoveDown = if (canReorderBlocks) {
+                                        { history.moveBlock(blockIndex, blockIndex + 1) }
+                                    } else null,
+                                    labelVisualTransformation = highlightTransformation("$FIELD_DAYS_PREFIX${entry.id}"),
+                                    onChange = { updated ->
+                                        ensureNotificationPermissionIfNeeded(updated)
+                                        history.updateDaysEntry(updated)
+                                    },
+                                    onRemove = { history.removeDaysEntry(entry.id) }
+                                )
+                            }
+                        }
+                    }
+
+                    if (imageAttachments.isNotEmpty()) {
+                        ImageAttachmentsGrid(
+                            images = imageAttachments,
+                            resolveFile = attachmentStore::fileFor,
+                            onOpenImage = { viewingImage = it },
+                            onRemoveImage = { history.removeAttachment(it.id) }
+                        )
+                    }
+
+                    if (audioAttachments.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            audioAttachments.forEach { attachment ->
+                                val file = attachmentStore.fileFor(attachment)
+                                AudioPlayerCard(
+                                    attachment = attachment,
+                                    playbackState = playbackState,
+                                    onTogglePlay = {
+                                        audioPlayback.togglePlay(
+                                            key = attachment.id,
+                                            filePath = file.absolutePath,
+                                            title = attachment.displayName,
+                                            knownDurationMs = attachment.durationMs
+                                        )
+                                    },
+                                    onSeekTo = { audioPlayback.seekTo(it) },
+                                    onRemove = {
+                                        if (playbackState.activeKey == attachment.id) {
+                                            audioPlayback.stop()
+                                        }
+                                        history.removeAttachment(attachment.id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Keep body field generously sized and clickable below without using weight inside verticalScroll.
+                    val editorBodyStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = editorFontSizeSp.sp,
+                        lineHeight = (editorFontSizeSp * 1.45f).sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 260.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                bodyFocusRequester.requestFocus()
+                            }
+                            .padding(bottom = 32.dp)
+                    ) {
+                        PlainField(
+                            value = note.body,
+                            onValueChange = { history.updateBody(it) },
+                            placeholder = stringResource(R.string.editor_body_hint),
+                            textStyle = editorBodyStyle,
+                            visualTransformation = highlightTransformation(FIELD_BODY),
+                            singleLine = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 220.dp)
+                                .focusRequester(bodyFocusRequester)
+                        )
+                    }
+                        }
+                    }
+
+                    SwipeableSnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+
+                // Bottom toolbar sits strictly below the scrollable editor region so it never overlaps text input.
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 8.dp)
+                    ) {
+                        IconButton(onClick = { showInsertSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.editor_add_attachment)
+                            )
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        IconButton(
+                            onClick = { history.undo() },
+                            enabled = uiState.canUndo
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = stringResource(R.string.action_undo)
+                            )
+                        }
+                        IconButton(
+                            onClick = { history.redo() },
+                            enabled = uiState.canRedo
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Redo,
+                                contentDescription = stringResource(R.string.action_redo)
+                            )
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        IconButton(onClick = { showMenuSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Menu,
+                                contentDescription = stringResource(R.string.editor_more_actions)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showInsertSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showInsertSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                SheetActionRow(
+                    icon = Icons.Outlined.Image,
+                    label = stringResource(R.string.editor_insert_image),
+                    onClick = {
+                        showInsertSheet = false
+                        onSuppressNextLock()
+                        imagePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Mic,
+                    label = stringResource(R.string.editor_record_audio),
+                    onClick = {
+                        showInsertSheet = false
+                        launchRecordAudio()
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.AudioFile,
+                    label = stringResource(R.string.editor_pick_audio),
+                    onClick = {
+                        showInsertSheet = false
+                        onSuppressNextLock()
+                        audioPickerLauncher.launch(arrayOf("audio/*"))
+                    }
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                SheetActionRow(
+                    icon = Icons.Outlined.CheckBox,
+                    label = stringResource(R.string.editor_insert_todo),
+                    onClick = {
+                        showInsertSheet = false
+                        history.addTodoItem("")
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.CalendarMonth,
+                    label = stringResource(R.string.editor_insert_days),
+                    onClick = {
+                        showInsertSheet = false
+                        history.addDaysEntry(DaysEntry(targetEpochDay = DateUtils.todayEpochDay()))
+                    }
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+
+        if (showMenuSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showMenuSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                SheetActionRow(
+                    icon = if (note.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                    label = stringResource(
+                        if (note.isPinned) R.string.editor_unpin_note else R.string.editor_pin_note
+                    ),
+                    onClick = {
+                        showMenuSheet = false
+                        history.togglePinned()
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Share,
+                    label = stringResource(R.string.action_share),
+                    onClick = {
+                        showMenuSheet = false
+                        shareCurrentNote()
+                    }
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                SheetActionRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    label = stringResource(R.string.action_move_to_trash),
+                    tint = MaterialTheme.colorScheme.error,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showMenuSheet = false
+                        showDeleteForeverDialog = true
+                    },
+                    onClick = {
+                        showMenuSheet = false
+                        movedToTrash = true
+                        scope.launch {
+                            val current = history.currentNote
+                            if (history.isDirty || !isExistingNote) {
+                                repository.saveNote(current, runGc = false, touchUpdatedAt = history.isDirty)
+                            }
+                            repository.moveToTrash(listOf(current.id))
+                            attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
+                            onRemindersChanged()
+                            onMovedToTrash()
+                        }
+                    }
+                )
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+
+        if (showRecorderDialog) {
+            VoiceRecorderDialog(
+                onSaved = { file ->
+                    showRecorderDialog = false
+                    scope.launch {
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                        attachmentStore.importFromFile(
+                            sourceFile = file,
+                            kind = AttachmentKind.AUDIO,
+                            displayName = "voice_$stamp.m4a",
+                            mimeType = "audio/mp4",
+                            extension = "m4a",
+                            deleteSource = true
+                        ).onSuccess { attachment ->
+                            history.addAttachment(attachment)
+                        }.onFailure {
+                            snackbarHostState.showSnackbar(resources.getString(R.string.editor_import_failed))
+                        }
+                    }
+                },
+                onError = { message ->
+                    scope.launch { snackbarHostState.showSnackbar(message) }
+                },
+                onDismiss = { showRecorderDialog = false }
+            )
+        }
+
+        if (showDeleteForeverDialog) {
+            ConfirmActionDialog(
+                title = stringResource(R.string.editor_delete_forever_title),
+                body = stringResource(R.string.editor_delete_forever_body),
+                confirmLabel = stringResource(R.string.action_delete_forever),
+                destructive = true,
+                onConfirm = {
+                    showDeleteForeverDialog = false
+                    movedToTrash = true
+                    scope.launch {
+                        val current = history.currentNote
+                        attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
+                        if (isExistingNote) {
+                            repository.deletePermanently(listOf(current.id))
+                        } else {
+                            attachmentStore.collectGarbage()
+                        }
+                        onRemindersChanged()
+                        onDeletedForever()
+                    }
+                },
+                onDismiss = { showDeleteForeverDialog = false }
+            )
+        }
+
+        viewingImage?.let { activeImage ->
+            val file = attachmentStore.fileFor(activeImage)
+            ZoomableImageViewer(
+                file = file,
+                contentDescription = activeImage.displayName,
+                onDismiss = { viewingImage = null }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorSearchBar(
+    query: String,
+    matchCount: Int,
+    activeIndex: Int,
+    focusRequester: FocusRequester,
+    onQueryChange: (String) -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp)
+        ) {
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text(stringResource(R.string.editor_search_hint)) },
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester)
+            )
+            if (query.isNotEmpty()) {
+                Text(
+                    text = if (matchCount == 0) {
+                        stringResource(R.string.editor_search_no_matches)
+                    } else {
+                        "${activeIndex + 1}/$matchCount"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+            IconButton(onClick = onPrevious, enabled = matchCount > 0) {
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.editor_search_prev)
+                )
+            }
+            IconButton(onClick = onNext, enabled = matchCount > 0) {
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.editor_search_next)
+                )
+            }
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.cd_close)
+                )
+            }
+        }
+    }
+}
+
+private class HighlightSearchTransformation(
+    private val query: String,
+    private val activeRange: IntRange?,
+    private val matchBg: Color,
+    private val matchFg: Color,
+    private val activeBg: Color,
+    private val activeFg: Color
+) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val raw = text.text
+        if (query.isEmpty() || raw.isEmpty()) {
+            return TransformedText(text, OffsetMapping.Identity)
+        }
+        val lowerRaw = raw.lowercase()
+        val lowerQuery = query.lowercase()
+        val annotated = buildAnnotatedString {
+            append(raw)
+            var searchFrom = 0
+            while (searchFrom <= lowerRaw.length - lowerQuery.length) {
+                val found = lowerRaw.indexOf(lowerQuery, searchFrom)
+                if (found < 0) break
+                val end = found + lowerQuery.length
+                val isActive = activeRange != null && activeRange.first == found && activeRange.last + 1 == end
+                addStyle(
+                    SpanStyle(
+                        background = if (isActive) activeBg else matchBg,
+                        color = if (isActive) activeFg else matchFg
+                    ),
+                    start = found,
+                    end = end
+                )
+                searchFrom = end
+            }
+        }
+        return TransformedText(annotated, OffsetMapping.Identity)
+    }
+}
+
+private fun collectMatches(
+    note: NoteDetail,
+    orderedBlockKeys: List<String>,
+    query: String
+): List<EditorMatch> {
+    val result = mutableListOf<EditorMatch>()
+    val lowerQuery = query.lowercase()
+
+    fun scan(fieldKey: String, text: String) {
+        if (text.isEmpty() || lowerQuery.isEmpty()) return
+        val lowerText = text.lowercase()
+        var from = 0
+        while (from <= lowerText.length - lowerQuery.length) {
+            val idx = lowerText.indexOf(lowerQuery, from)
+            if (idx < 0) break
+            result.add(EditorMatch(fieldKey, idx, idx + lowerQuery.length))
+            from = idx + lowerQuery.length
+        }
+    }
+
+    scan(FIELD_TITLE, note.title)
+    val daysByKey = note.daysEntries.associateBy { EditorBlockKeys.daysKey(it.id) }
+    orderedBlockKeys.forEach { key ->
+        if (key == EditorBlockKeys.TODO_LIST) {
+            note.todoItems.forEach { item ->
+                scan("$FIELD_TODO_PREFIX${item.id}", item.text)
+            }
+        } else {
+            daysByKey[key]?.let { entry ->
+                scan("$FIELD_DAYS_PREFIX${entry.id}", entry.label)
+            }
+        }
+    }
+    scan(FIELD_BODY, note.body)
+    return result
+}
+
+private const val FIELD_TITLE = "title"
+private const val FIELD_BODY = "body"
+private const val FIELD_TODO_PREFIX = "todo:"
+private const val FIELD_DAYS_PREFIX = "days:"
+
+@Composable
+private fun PlainField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    textStyle: TextStyle,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    singleLine: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = textStyle,
+            visualTransformation = visualTransformation,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            singleLine = singleLine,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun TodoSection(
+    items: List<TodoItem>,
+    canMoveBlockUp: Boolean,
+    canMoveBlockDown: Boolean,
+    showBlockReorderControls: Boolean,
+    onMoveBlockUp: () -> Unit,
+    onMoveBlockDown: () -> Unit,
+    itemVisualTransformation: (String) -> VisualTransformation,
+    fontSizeSp: Int,
+    onToggle: (String) -> Unit,
+    onTextChange: (String, String) -> Unit,
+    onMoveItemUp: (Int) -> Unit,
+    onMoveItemDown: (Int) -> Unit,
+    onRemove: (String) -> Unit,
+    onAddItem: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (showBlockReorderControls) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 2.dp, bottom = 2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_todo_section_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onMoveBlockUp,
+                        enabled = canMoveBlockUp,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.editor_move_up),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onMoveBlockDown,
+                        enabled = canMoveBlockDown,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.editor_move_down),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            items.forEachIndexed { index, item ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Checkbox(
+                        checked = item.isDone,
+                        onCheckedChange = { onToggle(item.id) }
+                    )
+                    PlainField(
+                        value = item.text,
+                        onValueChange = { onTextChange(item.id, it) },
+                        placeholder = stringResource(R.string.editor_todo_item_hint),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = if (item.isDone) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            fontSize = fontSizeSp.sp,
+                            lineHeight = (fontSizeSp * 1.45f).sp,
+                            textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        visualTransformation = itemVisualTransformation(item.id),
+                        singleLine = false,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (items.size > 1) {
+                        IconButton(
+                            onClick = { onMoveItemUp(index) },
+                            enabled = index > 0,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowUp,
+                                contentDescription = stringResource(R.string.editor_move_up),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onMoveItemDown(index) },
+                            enabled = index < items.lastIndex,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.editor_move_down),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { onRemove(item.id) },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.editor_remove_block),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            TextButton(onClick = onAddItem) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.editor_todo_add_item))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageAttachmentsGrid(
+    images: List<NoteAttachment>,
+    resolveFile: (NoteAttachment) -> File,
+    onOpenImage: (NoteAttachment) -> Unit,
+    onRemoveImage: (NoteAttachment) -> Unit
+) {
+    val rows = remember(images) { images.chunked(2) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { pair ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                pair.forEach { attachment ->
+                    val file = remember(attachment) { resolveFile(attachment) }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(if (pair.size == 1) 1.6f else 1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onOpenImage(attachment) }
+                    ) {
+                        AsyncImage(
+                            model = file,
+                            contentDescription = attachment.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(28.dp)
+                        ) {
+                            IconButton(
+                                onClick = { onRemoveImage(attachment) },
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.editor_remove_block),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (pair.size == 1 && images.size > 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SheetActionRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
+    ListItem(
+        leadingContent = {
+            Icon(imageVector = icon, contentDescription = null, tint = tint)
+        },
+        headlineContent = {
+            Text(
+                text = label,
+                color = tint,
+                fontWeight = FontWeight.Medium
+            )
+        },
+        modifier = clickModifier
+    )
+}

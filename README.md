@@ -1,6 +1,6 @@
 # NotesApp
 
-![screenshot](.github/images/readme-image.png)
+![screenshot](.github/images/readme-image.webp)
 
 Material Design Notes App
 

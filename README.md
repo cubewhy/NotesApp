@@ -1,6 +1,6 @@
 # NotesApp
 
-<img src=".github/images/readme-image.png" alt="screenshot" style="max-width: 720px; width: 100%; height: auto;" />
+![screenshot](.github/images/readme-image.png)
 
 Material Design Notes App
 

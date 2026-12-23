@@ -22,7 +22,7 @@ Material Design Notes App
 Clone this repository by
 
 ```shell
-git clone https://github.com/cubewhy/NotesApp
+git clone https://github.com/cubewhy/NotesApp.git
 ```
 
 ## License

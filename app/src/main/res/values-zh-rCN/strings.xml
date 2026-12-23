@@ -213,5 +213,4 @@
     <string name="about_license">基于 GNU GPL v3.0 协议开源</string>
     <string name="about_github">GitHub 仓库</string>
     <string name="about_github_url">https://github.com/cubewhy/NotesApp</string>
-    <string name="about_description">基于 SQLite 的本地优先笔记、待办清单与倒数日应用，支持附件去重引用回收与加密 ZIP 备份。</string>
 </resources>

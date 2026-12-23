@@ -213,5 +213,4 @@
     <string name="about_license">Licensed under GNU GPL v3.0</string>
     <string name="about_github">GitHub repository</string>
     <string name="about_github_url">https://github.com/cubewhy/NotesApp</string>
-    <string name="about_description">A local-first notes, checklists, and days counter app backed by SQLite with deduplicated attachments and encrypted archive backups.</string>
 </resources>

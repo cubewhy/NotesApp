@@ -34,13 +34,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,8 +111,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -130,6 +132,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.OnApplyWindowInsetsListener
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import coil.compose.AsyncImage
 import dev.cubewhy.notesapp.R
 import dev.cubewhy.notesapp.core.DateUtils
@@ -284,9 +289,37 @@ fun EditorScreen(
         audioPlayback.clearError()
     }
 
+    val insetsView = LocalView.current
+    val insetsDensity = LocalDensity.current
+    val exitFocusManager = LocalFocusManager.current
+    val exitKeyboardController = LocalSoftwareKeyboardController.current
+    var bottomInsetPx by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(insetsView) {
+        val listener = OnApplyWindowInsetsListener { v, insets ->
+            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            val imeBottom = if (imeVisible) {
+                insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            } else {
+                0
+            }
+            bottomInsetPx = maxOf(navBottom, imeBottom)
+            ViewCompat.onApplyWindowInsets(v, insets)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(insetsView, listener)
+        ViewCompat.requestApplyInsets(insetsView)
+        onDispose {
+            ViewCompat.setOnApplyWindowInsetsListener(insetsView, null)
+        }
+    }
+
+    val bottomInsetDp = with(insetsDensity) { bottomInsetPx.toDp() }
     fun persistAndExit() {
         if (isExiting) return
         isExiting = true
+        exitKeyboardController?.hide()
+        exitFocusManager.clearFocus(force = true)
         scope.launch {
             val current = history.currentNote
             val dirty = history.isDirty
@@ -534,7 +567,7 @@ fun EditorScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = bottomInsetDp)
             ) {
                 Box(
                     modifier = Modifier

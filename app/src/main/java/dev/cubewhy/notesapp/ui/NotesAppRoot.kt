@@ -264,6 +264,7 @@ fun NotesAppRoot(
         }
     ) {
         Scaffold(
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             snackbarHost = { SwipeableSnackbarHost(snackbarHostState) }
         ) { _ ->
             Box(modifier = Modifier.fillMaxSize()) {

@@ -39,7 +39,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -71,6 +73,8 @@ fun AudioPlayerCard(
         attachment.durationMs
     }
 
+    val haptic = LocalHapticFeedback.current
+    var lastHapticSecond by remember(attachment.id) { mutableStateOf<Long?>(null) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
     var pendingSeekTargetMs by remember(attachment.id) { mutableStateOf<Long?>(null) }
@@ -271,6 +275,11 @@ fun AudioPlayerCard(
                 value = sliderValue,
                 onValueChange = { value ->
                     if (isActive && totalDurationMs > 0L) {
+                        val targetSecond = (value * totalDurationMs).toLong() / 1000L
+                        if (!isScrubbing || lastHapticSecond != targetSecond) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            lastHapticSecond = targetSecond
+                        }
                         isScrubbing = true
                         scrubFraction = value
                     }
@@ -282,6 +291,7 @@ fun AudioPlayerCard(
                         onSeekTo(targetMs)
                     }
                     isScrubbing = false
+                    lastHapticSecond = null
                 },
                 enabled = isActive && totalDurationMs > 0L,
                 modifier = Modifier.fillMaxWidth()

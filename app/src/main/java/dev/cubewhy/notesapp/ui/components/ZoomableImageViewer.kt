@@ -173,7 +173,7 @@ fun ZoomableImageViewer(
                                 offset.snapTo(clamped)
                             }
                             event.changes.forEach { if (it.positionChanged()) it.consume() }
-                        } else if (scale.value > 1.02f) {
+                        } else if (!gestureZoomed && scale.value > 1.02f) {
                             dismissMode = false
                             val clamped = clampOffset(offset.value + panChange, scale.value)
                             scope.launch { offset.snapTo(clamped) }
@@ -204,7 +204,7 @@ fun ZoomableImageViewer(
                                 dismissOffsetY.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f))
                             }
                         }
-                    } else if (scale.value > 1.02f) {
+                    } else if (!gestureZoomed && scale.value > 1.02f) {
                         val bounds = maxPanFor(scale.value)
                         scope.launch {
                             offset.updateBounds(

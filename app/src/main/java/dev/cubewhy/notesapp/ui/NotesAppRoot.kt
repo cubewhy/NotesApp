@@ -76,6 +76,8 @@ import kotlinx.coroutines.launch
 import dev.cubewhy.notesapp.data.ViewMode
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 
 sealed class AppRoute {
     data object Home : AppRoute()
@@ -462,9 +464,15 @@ fun NotesAppRoot(
                                 container.repository.moveToTrash(ids)
                                 homeSelectedIds = emptySet()
                                 syncReminders()
-                                snackbarHostState.showSnackbar(
-                                    resources.getString(R.string.moved_to_trash_count, ids.size)
+                                val result = snackbarHostState.showSnackbar(
+                                    message = resources.getString(R.string.moved_to_trash_count, ids.size),
+                                    actionLabel = resources.getString(R.string.action_undo),
+                                    duration = SnackbarDuration.Short
                                 )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    container.repository.restoreFromTrash(ids)
+                                    syncReminders()
+                                }
                             }
                         },
                         onDeleteSelectedForever = {
@@ -559,11 +567,18 @@ fun NotesAppRoot(
                             popRoute()
                         },
                         onMovedToTrash = {
+                            val movedId = current.note.id
                             popRoute()
                             scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    resources.getString(R.string.editor_note_moved_to_trash)
+                                val result = snackbarHostState.showSnackbar(
+                                    message = resources.getString(R.string.editor_note_moved_to_trash),
+                                    actionLabel = resources.getString(R.string.action_undo),
+                                    duration = SnackbarDuration.Short
                                 )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    container.repository.restoreFromTrash(listOf(movedId))
+                                    syncReminders()
+                                }
                             }
                         },
                         onDeletedForever = {

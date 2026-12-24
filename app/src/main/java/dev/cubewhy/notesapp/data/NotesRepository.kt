@@ -550,7 +550,6 @@ class NotesRepository(
             val placeholders = noteIds.joinToString(",") { "?" }
             val cv = ContentValues().apply {
                 put("deleted_at", now)
-                put("is_pinned", 0)
             }
             db.update("notes", cv, "id IN ($placeholders)", noteIds.toTypedArray())
         }

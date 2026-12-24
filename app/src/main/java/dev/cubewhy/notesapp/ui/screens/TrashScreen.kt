@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -246,7 +246,7 @@ fun TrashScreen(
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )
             } else {
-                val gridState = rememberLazyGridState()
+                val gridState = rememberLazyStaggeredGridState()
                 val dragContainer = rememberGridDragSelectContainer(gridState)
                 val scrollAdapter = rememberGridFastScrollAdapter(gridState) { idx ->
                     notes.getOrNull(idx)?.let { note ->
@@ -254,18 +254,19 @@ fun TrashScreen(
                     }
                 }
 
-                LazyVerticalGrid(
+                LazyVerticalStaggeredGrid(
                     state = gridState,
-                    columns = GridCells.Fixed(2),
+                    columns = StaggeredGridCells.Fixed(2),
                     contentPadding = PaddingValues(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalItemSpacing = 10.dp,
                     modifier = Modifier
                         .fillMaxSize()
                         .dragSelect(
                             container = dragContainer,
                             orderedKeys = orderedNoteIds,
                             selectedIds = selectedIds,
+                            rangeSelect = false,
                             onSelectionChange = onSelectionChange
                         )
                 ) {

@@ -23,11 +23,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as gridItems
 import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,7 +106,7 @@ fun HomeScreen(
     homeFontSizeSp: Int,
     previewMaxLines: Int,
     listState: LazyListState,
-    gridState: LazyGridState,
+    gridState: LazyStaggeredGridState,
     selectedIds: Set<String>,
     onSearchQueryChange: (String) -> Unit,
     onToggleDaysOnlyFilter: () -> Unit,
@@ -310,9 +310,9 @@ fun HomeScreen(
                     }
 
                     Box(modifier = Modifier.fillMaxSize()) {
-                        LazyVerticalGrid(
+                        LazyVerticalStaggeredGrid(
                             state = gridState,
-                            columns = GridCells.Fixed(2),
+                            columns = StaggeredGridCells.Fixed(2),
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
@@ -320,13 +320,14 @@ fun HomeScreen(
                                 bottom = 140.dp
                             ),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalItemSpacing = 10.dp,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .dragSelect(
                                     container = dragContainer,
                                     orderedKeys = orderedNoteIds,
                                     selectedIds = selectedIds,
+                                    rangeSelect = false,
                                     onSelectionChange = {
                                         fabMenuExpanded = false
                                         onSelectionChange(it)
@@ -336,7 +337,7 @@ fun HomeScreen(
                             if (pinnedNotes.isNotEmpty()) {
                                 item(
                                     key = "header_pinned",
-                                    span = { GridItemSpan(maxLineSpan) }
+                                    span = StaggeredGridItemSpan.FullLine
                                 ) {
                                     SectionLabel(
                                         text = stringResource(R.string.section_pinned),
@@ -369,7 +370,7 @@ fun HomeScreen(
                                 if (pinnedNotes.isNotEmpty()) {
                                     item(
                                         key = "header_others",
-                                        span = { GridItemSpan(maxLineSpan) }
+                                        span = StaggeredGridItemSpan.FullLine
                                     ) {
                                         SectionLabel(
                                             text = stringResource(R.string.section_others),

@@ -6,7 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -64,7 +64,7 @@ fun rememberListDragSelectContainer(
 
 @Composable
 fun rememberGridDragSelectContainer(
-    gridState: LazyGridState,
+    gridState: LazyStaggeredGridState,
     isSelectableKey: (Any) -> Boolean = { it is String && !it.startsWith("header_") }
 ): DragSelectContainer = remember(gridState, isSelectableKey) {
     object : DragSelectContainer {
@@ -104,6 +104,7 @@ fun Modifier.dragSelect(
     orderedKeys: List<String>,
     selectedIds: Set<String>,
     enabled: Boolean = true,
+    rangeSelect: Boolean = true,
     onSelectionChange: (Set<String>) -> Unit
 ): Modifier {
     val haptics = LocalHapticFeedback.current
@@ -117,6 +118,7 @@ fun Modifier.dragSelect(
     val latestSelected by rememberUpdatedState(selectedIds)
     val latestOnChange by rememberUpdatedState(onSelectionChange)
     val latestEnabled by rememberUpdatedState(enabled)
+    val latestRangeSelect by rememberUpdatedState(rangeSelect)
 
     return this.pointerInput(container) {
         awaitEachGesture {
@@ -161,6 +163,7 @@ fun Modifier.dragSelect(
             var lastAppliedRange: IntRange? = null
             var lastHitKey: String? = null
             var hasDraggedOut = false
+            val touchedKeys = ArrayList<String>()
 
             fun emitRangeSelection(hitKey: String, triggerTick: Boolean) {
                 if (hitKey == lastHitKey) return
@@ -169,7 +172,7 @@ fun Modifier.dragSelect(
                     hasDraggedOut = true
                 }
 
-                val nextSelection = if (anchorIndex >= 0) {
+                val nextSelection = if (latestRangeSelect && anchorIndex >= 0) {
                     val hitIndex = keysSnapshot.indexOf(hitKey)
                     if (hitIndex < 0) return
                     val range = if (anchorIndex <= hitIndex) anchorIndex..hitIndex else hitIndex..anchorIndex
@@ -183,8 +186,16 @@ fun Modifier.dragSelect(
                         }
                     }
                 } else {
+                    val existingIndex = touchedKeys.indexOf(hitKey)
+                    if (existingIndex >= 0) {
+                        touchedKeys.subList(existingIndex + 1, touchedKeys.size).clear()
+                    } else {
+                        touchedKeys.add(hitKey)
+                    }
                     baseSelection.toMutableSet().apply {
-                        if (selectingMode) add(hitKey) else remove(hitKey)
+                        for (key in touchedKeys) {
+                            if (selectingMode) add(key) else remove(key)
+                        }
                     }
                 }
 

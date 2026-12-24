@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -92,7 +92,7 @@ fun NotesAppRoot(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
     val homeListState = rememberLazyListState()
-    val homeGridState = rememberLazyGridState()
+    val homeGridState = rememberLazyStaggeredGridState()
 
     val settings by container.preferences.settings.collectAsState()
     val dataVersion by container.repository.dataVersion.collectAsState()

@@ -121,6 +121,8 @@ import dev.cubewhy.notesapp.data.ViewMode
 import dev.cubewhy.notesapp.ui.components.ConfirmActionDialog
 import dev.cubewhy.notesapp.ui.components.SwipeableSnackbarHost
 import kotlinx.coroutines.launch
+import androidx.core.net.toUri
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -386,7 +388,7 @@ fun SettingsScreen(
                         ViewMode.GRID to R.string.settings_view_grid
                     )
                     SingleChoiceSegmentedButtonRow {
-                        modes.forEachIndexed { index, (mode, labelRes) ->
+                        modes.forEachIndexed { index, [mode, labelRes] ->
                             SegmentedButton(
                                 selected = settings.viewMode == mode,
                                 onClick = { preferences.setViewMode(mode) },
@@ -531,7 +533,7 @@ fun SettingsScreen(
             ActionSettingRow(
                 icon = Icons.Outlined.FolderOpen,
                 title = stringResource(R.string.settings_backup_dir),
-                subtitle = settings.backupDirUri?.let { Uri.parse(it).lastPathSegment ?: it }
+                subtitle = settings.backupDirUri?.let { it.toUri().lastPathSegment ?: it }
                     ?: stringResource(R.string.settings_backup_dir_unset),
                 onClick = {
                     onSuppressNextLock()
@@ -760,7 +762,7 @@ fun SettingsScreen(
                         availableRelease = null
                         onSuppressNextLock()
                         runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
+                            context.startActivity(Intent(Intent.ACTION_VIEW, release.htmlUrl.toUri()))
                         }
                     }
                 ) {
@@ -812,7 +814,7 @@ private fun SliderSettingRow(
         if (isInteracting) {
             showPreview = true
         } else if (showPreview) {
-            delay(450L)
+            delay(450L.milliseconds)
             showPreview = false
         }
     }

@@ -9,12 +9,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -41,10 +43,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -109,7 +113,13 @@ fun NotesAppRoot(
     var startupUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     val backProgress = remember { Animatable(0f) }
-
+    var editorBackProgress by remember { mutableFloatStateOf(0f) }
+    val activeBackProgress = if (route is AppRoute.Editor) editorBackProgress else backProgress.value
+    val parentRoute: AppRoute? = when (route) {
+        AppRoute.About -> AppRoute.Settings
+        AppRoute.Trash, AppRoute.Settings, is AppRoute.Editor -> AppRoute.Home
+        AppRoute.Home -> null
+    }
     fun syncReminders() {
         scope.launch {
             val targets = container.repository.getAllActiveDaysReminders()
@@ -163,8 +173,8 @@ fun NotesAppRoot(
             progressFlow.collect { event ->
                 backProgress.snapTo(event.progress)
             }
-            backProgress.snapTo(0f)
             route = if (route is AppRoute.About) AppRoute.Settings else AppRoute.Home
+            backProgress.snapTo(0f)
         } catch (_: CancellationException) {
             backProgress.animateTo(0f, spring(stiffness = 400f))
         }
@@ -256,17 +266,76 @@ fun NotesAppRoot(
         Scaffold(
             snackbarHost = { SwipeableSnackbarHost(snackbarHostState) }
         ) { _ ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val p = backProgress.value
-                        val scale = 1f - p * 0.06f
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = p * 48f
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (activeBackProgress > 0f && parentRoute != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = activeBackProgress.coerceIn(0f, 1f)
+                                val scale = 0.96f + p * 0.04f
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 0.6f + p * 0.4f
+                            }
+                    ) {
+                        when (parentRoute) {
+                            AppRoute.Home -> HomeScreen(
+                                notes = homeNotes,
+                                searchQuery = searchQuery,
+                                daysOnlyFilter = daysOnlyFilter,
+                                viewMode = settings.viewMode,
+                                homeFontSizeSp = settings.homeFontSizeSp,
+                                previewMaxLines = settings.previewMaxLines,
+                                listState = homeListState,
+                                gridState = homeGridState,
+                                selectedIds = emptySet(),
+                                onSearchQueryChange = {},
+                                onToggleDaysOnlyFilter = {},
+                                onOpenDrawer = {},
+                                onNoteClick = {},
+                                onCreateNote = {},
+                                onSelectionChange = {},
+                                onCopySelected = {},
+                                onTogglePinSelected = {},
+                                onTrashSelected = {},
+                                onDeleteSelectedForever = {},
+                                resolveAttachmentFile = container.attachmentStore::fileFor
+                            )
+
+                            AppRoute.Settings -> SettingsScreen(
+                                settings = settings,
+                                preferences = container.preferences,
+                                backupManager = container.backupManager,
+                                attachmentStore = container.attachmentStore,
+                                onSetAuthenticating = {},
+                                onSuppressNextLock = {},
+                                onDataRestored = {},
+                                onOpenAbout = {},
+                                onBack = {}
+                            )
+
+                            else -> Unit
+                        }
                     }
-            ) {
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = activeBackProgress
+                            if (p > 0f) {
+                                val scale = 1f - p * 0.06f
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = p * 48f
+                                shape = RoundedCornerShape(28.dp * p)
+                                clip = true
+                            }
+                        }
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
                 when (val current = route) {
                     AppRoute.Home -> HomeScreen(
                         notes = homeNotes,
@@ -400,8 +469,10 @@ fun NotesAppRoot(
                                     resources.getString(R.string.deleted_count, 1)
                                 )
                             }
-                        }
+                        },
+                        onBackProgressChange = { editorBackProgress = it }
                     )
+                }
                 }
             }
         }

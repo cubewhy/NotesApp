@@ -89,6 +89,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -147,6 +148,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 private val editorPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -169,7 +171,8 @@ fun EditorScreen(
     onRemindersChanged: () -> Unit,
     onBack: () -> Unit,
     onMovedToTrash: () -> Unit,
-    onDeletedForever: () -> Unit
+    onDeletedForever: () -> Unit,
+    onBackProgressChange: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -198,6 +201,12 @@ fun EditorScreen(
     var activeMatchIndex by remember { mutableIntStateOf(0) }
 
     val backProgress = remember { Animatable(0f) }
+    LaunchedEffect(backProgress) {
+        snapshotFlow { backProgress.value }.collect { onBackProgressChange(it) }
+    }
+    DisposableEffect(Unit) {
+        onDispose { onBackProgressChange(0f) }
+    }
 
     val orderedBlockKeys = remember(note.daysEntries, note.todoItems, note.blockOrder) {
         EditorBlockKeys.resolveOrder(note)
@@ -217,7 +226,7 @@ fun EditorScreen(
 
     LaunchedEffect(searchActive) {
         if (searchActive) {
-            delay(80L)
+            delay(80L.milliseconds)
             runCatching { searchFocusRequester.requestFocus() }
         }
     }
@@ -249,7 +258,7 @@ fun EditorScreen(
     // Auto-save debounced changes for non-empty notes.
     LaunchedEffect(note, uiState.isDirty) {
         if (!uiState.isDirty) return@LaunchedEffect
-        delay(500L)
+        delay(500L.milliseconds)
         if (!note.isMeaningfullyEmpty() || isExistingNote) {
             val savedAt = repository.saveNote(note, runGc = false, touchUpdatedAt = true)
             history.markSaved(savedAt)
@@ -302,7 +311,6 @@ fun EditorScreen(
             progressFlow.collect { event ->
                 backProgress.snapTo(event.progress)
             }
-            backProgress.snapTo(0f)
             persistAndExit()
         } catch (_: CancellationException) {
             backProgress.animateTo(0f, spring(stiffness = 400f))
@@ -368,11 +376,11 @@ fun EditorScreen(
         val text = repository.formatNoteAsPlainText(current)
         val files = current.attachments
             .map { attachmentStore.fileFor(it) to it.mimeType }
-            .filter { (file, _) -> file.exists() }
+            .filter { [file, _] -> file.exists() }
 
         onSuppressNextLock()
         val intent = if (files.size == 1) {
-            val (file, mime) = files.first()
+            val [file, mime] = files.first()
             val uri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
@@ -436,15 +444,7 @@ fun EditorScreen(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val p = backProgress.value
-                val scale = 1f - p * 0.06f
-                scaleX = scale
-                scaleY = scale
-                translationX = p * 48f
-            }
+        modifier = Modifier.fillMaxSize()
     ) {
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),

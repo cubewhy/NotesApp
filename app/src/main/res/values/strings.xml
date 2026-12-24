@@ -76,6 +76,7 @@
     <string name="editor_pin_note">Pin note</string>
     <string name="editor_unpin_note">Unpin note</string>
     <string name="editor_saved_at">Edited %1$s</string>
+    <string name="editor_created_at">Created %1$s</string>
     <string name="editor_note_moved_to_trash">Moved to recycle bin</string>
     <string name="editor_import_failed">Failed to import attachment</string>
     <string name="editor_share_chooser">Share note</string>

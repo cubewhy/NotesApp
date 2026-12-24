@@ -76,6 +76,7 @@
     <string name="editor_pin_note">置顶笔记</string>
     <string name="editor_unpin_note">取消置顶</string>
     <string name="editor_saved_at">编辑于 %1$s</string>
+    <string name="editor_created_at">创建于 %1$s</string>
     <string name="editor_note_moved_to_trash">已移至回收站</string>
     <string name="editor_import_failed">导入附件失败</string>
     <string name="editor_share_chooser">分享笔记</string>

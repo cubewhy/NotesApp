@@ -603,6 +603,14 @@ fun EditorScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            text = stringResource(
+                                R.string.editor_created_at,
+                                DateUtils.formatDateTime(note.createdAt)
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     val canReorderBlocks = orderedBlockKeys.size > 1

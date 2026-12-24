@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dynamic Material You colors (Light) -->
+    <color name="widget_background">@android:color/system_neutral1_50</color>
+    <color name="widget_title">@android:color/system_neutral1_900</color>
+    <color name="widget_body">@android:color/system_neutral1_700</color>
+    <color name="widget_meta">@android:color/system_neutral2_600</color>
+    <color name="widget_badge_bg">@android:color/system_accent1_100</color>
+    <color name="widget_badge_text">@android:color/system_accent1_900</color>
+</resources>

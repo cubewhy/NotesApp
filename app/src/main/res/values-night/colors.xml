@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget fallback dark colors (API < 31) -->
+    <color name="widget_background">#FF18202C</color>
+    <color name="widget_title">#FFF1F5F9</color>
+    <color name="widget_body">#FFCBD5E1</color>
+    <color name="widget_meta">#FF94A3B8</color>
+    <color name="widget_badge_bg">#FF1E3A5F</color>
+    <color name="widget_badge_text">#FFBFDBFE</color>
+</resources>

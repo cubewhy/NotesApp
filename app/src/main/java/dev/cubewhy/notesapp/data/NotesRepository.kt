@@ -426,6 +426,36 @@ class NotesRepository(
         effectiveUpdatedAt
     }
 
+    suspend fun toggleTodoItem(noteId: String, todoId: String): Boolean = withContext(Dispatchers.IO) {
+        val updated = synchronized(dbHelper.dbLock) {
+            val db = dbHelper.writableDatabase
+            val currentDone = db.rawQuery(
+                "SELECT is_done FROM todo_items WHERE note_id = ? AND id = ?",
+                arrayOf(noteId, todoId)
+            ).use { c ->
+                if (c.moveToFirst()) c.getInt(0) == 1 else null
+            } ?: return@synchronized false
+
+            val nextDone = if (currentDone) 0 else 1
+            val values = ContentValues().apply { put("is_done", nextDone) }
+            val rows = db.update(
+                "todo_items",
+                values,
+                "note_id = ? AND id = ?",
+                arrayOf(noteId, todoId)
+            )
+            if (rows > 0) {
+                val noteValues = ContentValues().apply { put("updated_at", System.currentTimeMillis()) }
+                db.update("notes", noteValues, "id = ?", arrayOf(noteId))
+            }
+            rows > 0
+        }
+        if (updated) {
+            notifyChanged()
+        }
+        updated
+    }
+
     suspend fun setPinned(noteIds: Collection<String>, pinned: Boolean) = withContext(Dispatchers.IO) {
         if (noteIds.isEmpty()) return@withContext
         synchronized(dbHelper.dbLock) {

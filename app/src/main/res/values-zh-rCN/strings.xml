@@ -75,6 +75,8 @@
     <string name="editor_remove_block">移除组件</string>
     <string name="editor_pin_note">置顶笔记</string>
     <string name="editor_unpin_note">取消置顶</string>
+    <string name="editor_pin_to_home">固定到桌面</string>
+    <string name="editor_pin_to_home_unsupported">当前桌面不支持直接固定小组件</string>
     <string name="editor_saved_at">编辑于 %1$s</string>
     <string name="editor_created_at">创建于 %1$s</string>
     <string name="editor_note_moved_to_trash">已移至回收站</string>
@@ -208,6 +210,16 @@
     <string name="lock_unlock_button">解锁</string>
     <string name="lock_auth_title">解锁笔记</string>
     <string name="lock_auth_subtitle">使用指纹或系统密码继续访问。</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_single_note_label">单条笔记</string>
+    <string name="widget_single_note_desc">将单条笔记、待办清单或倒数日固定到桌面。</string>
+    <string name="widget_config_title">选择笔记</string>
+    <string name="widget_config_search_hint">搜索笔记</string>
+    <string name="widget_config_empty">暂无可用笔记</string>
+    <string name="widget_note_missing">笔记已删除或不可用</string>
+    <string name="widget_note_empty">空笔记</string>
+    <string name="widget_tap_to_choose">点击选择笔记</string>
 
     <!-- About -->
     <string name="about_version">版本 %1$s</string>

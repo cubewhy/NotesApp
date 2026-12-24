@@ -8,15 +8,29 @@ import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import dev.cubewhy.notesapp.data.AutoBackupWorker
 import dev.cubewhy.notesapp.notify.NotificationChannels
+import dev.cubewhy.notesapp.widget.NoteWidgetProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 class NotesApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
         NotificationChannels.ensureCreated(this)
+
+        appScope.launch {
+            container.repository.dataVersion.drop(1).collect {
+                NoteWidgetProvider.requestUpdateAll(this@NotesApp)
+            }
+        }
 
         val settings = container.preferences.settings.value
         if (settings.autoBackupEnabled && settings.backupDirUri != null) {

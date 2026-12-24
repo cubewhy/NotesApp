@@ -75,6 +75,8 @@
     <string name="editor_remove_block">Remove block</string>
     <string name="editor_pin_note">Pin note</string>
     <string name="editor_unpin_note">Unpin note</string>
+    <string name="editor_pin_to_home">Pin to home screen</string>
+    <string name="editor_pin_to_home_unsupported">Your launcher does not support pinning widgets</string>
     <string name="editor_saved_at">Edited %1$s</string>
     <string name="editor_created_at">Created %1$s</string>
     <string name="editor_note_moved_to_trash">Moved to recycle bin</string>
@@ -208,6 +210,16 @@
     <string name="lock_unlock_button">Unlock</string>
     <string name="lock_auth_title">Unlock Notes</string>
     <string name="lock_auth_subtitle">Use fingerprint or device credentials to continue.</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_single_note_label">Single note</string>
+    <string name="widget_single_note_desc">Pin a single note, checklist, or countdown to your home screen.</string>
+    <string name="widget_config_title">Choose a note</string>
+    <string name="widget_config_search_hint">Search notes</string>
+    <string name="widget_config_empty">No notes available</string>
+    <string name="widget_note_missing">Note deleted or unavailable</string>
+    <string name="widget_note_empty">Empty note</string>
+    <string name="widget_tap_to_choose">Tap to choose a note</string>
 
     <!-- About -->
     <string name="about_version">Version %1$s</string>

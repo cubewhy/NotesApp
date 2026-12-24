@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Menu
@@ -154,6 +155,7 @@ import dev.cubewhy.notesapp.ui.components.VoiceRecorderDialog
 import dev.cubewhy.notesapp.ui.components.ZoomableImageViewer
 import dev.cubewhy.notesapp.ui.editor.EditorBlockKeys
 import dev.cubewhy.notesapp.ui.editor.NoteEditorHistory
+import dev.cubewhy.notesapp.widget.NoteWidgetProvider
 import dev.cubewhy.notesapp.ui.theme.AmberPin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -973,6 +975,25 @@ fun EditorScreen(
                     onClick = {
                         showMenuSheet = false
                         shareCurrentNote()
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Widgets,
+                    label = stringResource(R.string.editor_pin_to_home),
+                    onClick = {
+                        showMenuSheet = false
+                        scope.launch {
+                            val current = history.currentNote
+                            if (history.isDirty || !isExistingNote) {
+                                repository.saveNote(current, runGc = false, touchUpdatedAt = history.isDirty)
+                            }
+                            val pinned = NoteWidgetProvider.requestPinNoteWidget(context, current.id)
+                            if (!pinned) {
+                                snackbarHostState.showSnackbar(
+                                    resources.getString(R.string.editor_pin_to_home_unsupported)
+                                )
+                            }
+                        }
                     }
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

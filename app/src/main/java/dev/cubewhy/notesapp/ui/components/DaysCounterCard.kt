@@ -34,6 +34,9 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -275,6 +278,14 @@ fun EditableDaysCard(
         val state = rememberDatePickerState(
             initialSelectedDateMillis = DateUtils.epochDayToUtcMillis(entry.targetEpochDay)
         )
+        val datePickerHaptic = LocalHapticFeedback.current
+        var lastSelectedDateMillis by remember { mutableStateOf(state.selectedDateMillis) }
+        LaunchedEffect(state.selectedDateMillis) {
+            if (state.selectedDateMillis != lastSelectedDateMillis) {
+                datePickerHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                lastSelectedDateMillis = state.selectedDateMillis
+            }
+        }
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
@@ -313,6 +324,16 @@ fun EditableDaysCard(
             initialMinute = entry.notifyMinute,
             is24Hour = true
         )
+        val timePickerHaptic = LocalHapticFeedback.current
+        var lastHour by remember { mutableStateOf(state.hour) }
+        var lastMinute by remember { mutableStateOf(state.minute) }
+        LaunchedEffect(state.hour, state.minute) {
+            if (state.hour != lastHour || state.minute != lastMinute) {
+                timePickerHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                lastHour = state.hour
+                lastMinute = state.minute
+            }
+        }
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
             title = { Text(stringResource(R.string.days_notify_time)) },

@@ -7,17 +7,19 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,15 +81,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.fragment.app.FragmentActivity
@@ -785,11 +796,15 @@ private fun SliderSettingRow(
     dragPreview: (@Composable () -> Unit)? = null
 ) {
     val view = LocalView.current
+    val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
     val isDragged by interactionSource.collectIsDraggedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
     val isInteracting = isDragged || isPressed
     var showPreview by remember { mutableStateOf(false) }
+    var sliderWidthPx by remember { mutableIntStateOf(0) }
+    val previewTransition = remember { MutableTransitionState(false) }
+    previewTransition.targetState = showPreview
 
     LaunchedEffect(isInteracting) {
         if (isInteracting) {
@@ -800,11 +815,33 @@ private fun SliderSettingRow(
         }
     }
 
-    Column(
+    val gapPx = with(density) { 8.dp.roundToPx() }
+    val previewPositionProvider = remember(gapPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                val x = anchorBounds.left.coerceIn(
+                    0,
+                    (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                )
+                val aboveY = anchorBounds.top - popupContentSize.height - gapPx
+                val y = if (aboveY >= 0) aboveY else (anchorBounds.bottom + gapPx)
+                return IntOffset(x, y)
+            }
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
+            .onSizeChanged { sliderWidthPx = it.width }
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -827,34 +864,53 @@ private fun SliderSettingRow(
             )
         }
         Slider(
-            value = value.toFloat(),
-            onValueChange = { raw ->
-                showPreview = true
-                val snapped = raw.roundToInt().coerceIn(min, max)
-                if (snapped != value) {
-                    val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-                    } else {
-                        HapticFeedbackConstants.CLOCK_TICK
+                value = value.toFloat(),
+                onValueChange = { raw ->
+                    showPreview = true
+                    val snapped = raw.roundToInt().coerceIn(min, max)
+                    if (snapped != value) {
+                        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                        } else {
+                            HapticFeedbackConstants.CLOCK_TICK
+                        }
+                        view.performHapticFeedback(constant)
+                        onValueChange(snapped)
                     }
-                    view.performHapticFeedback(constant)
-                    onValueChange(snapped)
-                }
-            },
-            valueRange = min.toFloat()..max.toFloat(),
-            steps = (max - min - 1).coerceAtLeast(0),
-            interactionSource = interactionSource,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (dragPreview != null) {
-            AnimatedVisibility(
-                visible = showPreview,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                dragPreview()
-            }
+                },
+                valueRange = min.toFloat()..max.toFloat(),
+                steps = (max - min - 1).coerceAtLeast(0),
+                interactionSource = interactionSource,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
+        if (dragPreview != null && (previewTransition.currentState || previewTransition.targetState)) {
+                Popup(
+                    popupPositionProvider = previewPositionProvider,
+                    properties = PopupProperties(
+                        focusable = false,
+                        dismissOnBackPress = false,
+                        dismissOnClickOutside = false
+                    )
+
+                ) {
+                    AnimatedVisibility(
+                        visibleState = previewTransition,
+                        enter = fadeIn(tween(120)),
+                        exit = fadeOut(tween(150))
+                    ) {
+                        Box(
+                            modifier = if (sliderWidthPx > 0) {
+                                Modifier.width(with(density) { sliderWidthPx.toDp() })
+                            } else {
+                                Modifier.fillMaxWidth()
+                            }
+                        ) {
+                            dragPreview()
+                        }
+                    }
+                }
+            }
     }
 }
 

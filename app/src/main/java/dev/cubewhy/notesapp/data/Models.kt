@@ -54,6 +54,16 @@ data class NoteAttachment(
     val position: Int = 0
 )
 
+data class NoteReference(
+    val id: String = UUID.randomUUID().toString(),
+    val targetNoteId: String,
+    val targetTitle: String = "",
+    val targetPreview: String = "",
+    val isTargetMissing: Boolean = false,
+    val isTargetInTrash: Boolean = false,
+    val position: Int = 0
+)
+
 data class StoredAttachment(
     val sha256: String,
     val extension: String,
@@ -76,7 +86,8 @@ data class NoteSummary(
     val daysEntries: List<DaysEntry>,
     val firstImageAttachment: NoteAttachment?,
     val imageCount: Int,
-    val audioCount: Int
+    val audioCount: Int,
+    val references: List<NoteReference> = emptyList()
 )
 
 data class NoteDetail(
@@ -91,6 +102,7 @@ data class NoteDetail(
     val todoItems: List<TodoItem> = emptyList(),
     val daysEntries: List<DaysEntry> = emptyList(),
     val attachments: List<NoteAttachment> = emptyList(),
+    val references: List<NoteReference> = emptyList(),
     val blockOrder: List<String> = emptyList()
 ) {
     fun isMeaningfullyEmpty(): Boolean =
@@ -98,7 +110,8 @@ data class NoteDetail(
             body.isBlank() &&
             todoItems.none { it.text.isNotBlank() } &&
             daysEntries.isEmpty() &&
-            attachments.isEmpty()
+            attachments.isEmpty() &&
+            references.isEmpty()
 }
 
 data class DaysReminderTarget(

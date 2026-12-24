@@ -230,6 +230,16 @@
     <string name="widget_note_empty">Empty note</string>
     <string name="widget_tap_to_choose">Tap to choose a note</string>
 
+    <!-- Note references -->
+    <string name="editor_insert_note_ref">Reference note</string>
+    <string name="editor_ref_picker_title">Reference a note</string>
+    <string name="editor_ref_picker_search">Search notes</string>
+    <string name="editor_ref_picker_empty">No matching notes</string>
+    <string name="editor_ref_missing">Referenced note deleted or missing</string>
+    <string name="editor_ref_in_trash">In trash</string>
+    <string name="editor_ref_untitled">Untitled note</string>
+    <string name="editor_ref_remove">Remove reference</string>
+
     <!-- About -->
     <string name="about_version">Version %1$s</string>
     <string name="about_license">Licensed under GNU GPL v3.0</string>

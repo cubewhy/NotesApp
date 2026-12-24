@@ -93,6 +93,7 @@ class NotesRepository(
             val todoCounts = loadTodoCounts(db, ids)
             val daysMap = loadDaysEntries(db, ids)
             val attachMap = loadAttachmentSummaries(db, ids)
+            val referencesMap = loadNoteReferences(db, ids)
 
             for (row in rows) {
                 val (todoTotal, todoDone) = todoCounts[row.id] ?: (0 to 0)
@@ -114,7 +115,8 @@ class NotesRepository(
                         daysEntries = daysList,
                         firstImageAttachment = attach?.firstImage,
                         imageCount = attach?.imageCount ?: 0,
-                        audioCount = attach?.audioCount ?: 0
+                        audioCount = attach?.audioCount ?: 0,
+                        references = referencesMap[row.id].orEmpty()
                     )
                 )
             }
@@ -238,6 +240,39 @@ class NotesRepository(
         return counts.mapValues { (_, t) -> AttachmentSummary(t.first, t.second, t.third) }
     }
 
+    private fun loadNoteReferences(
+        db: SQLiteDatabase,
+        ids: List<String>
+    ): Map<String, List<NoteReference>> {
+        val map = mutableMapOf<String, MutableList<NoteReference>>()
+        val placeholders = ids.joinToString(",") { "?" }
+        val sql = """
+            SELECT nr.id, nr.note_id, nr.target_note_id, nr.position, tn.id, tn.title, tn.body, tn.deleted_at
+            FROM note_references nr
+            LEFT JOIN notes tn ON tn.id = nr.target_note_id
+            WHERE nr.note_id IN ($placeholders)
+            ORDER BY nr.position ASC
+        """.trimIndent()
+        db.rawQuery(sql, ids.toTypedArray()).use { c ->
+            while (c.moveToNext()) {
+                val noteId = c.getString(1)
+                val isMissing = c.isNull(4)
+                val targetBody = if (isMissing) "" else c.getString(6).replace("\r\n", "\n").trim()
+                val ref = NoteReference(
+                    id = c.getString(0),
+                    targetNoteId = c.getString(2),
+                    position = c.getInt(3),
+                    targetTitle = if (isMissing) "" else c.getString(5),
+                    targetPreview = targetBody.lineSequence().take(5).joinToString("\n").take(400),
+                    isTargetMissing = isMissing,
+                    isTargetInTrash = !isMissing && !c.isNull(7)
+                )
+                map.getOrPut(noteId) { mutableListOf() }.add(ref)
+            }
+        }
+        return map
+    }
+
     suspend fun getNoteDetail(noteId: String): NoteDetail? = withContext(Dispatchers.IO) {
         synchronized(dbHelper.dbLock) {
             val db = dbHelper.readableDatabase
@@ -319,6 +354,34 @@ class NotesRepository(
                 }
             }
 
+            val references = mutableListOf<NoteReference>()
+            db.rawQuery(
+                """
+                SELECT nr.id, nr.target_note_id, nr.position, tn.id, tn.title, tn.body, tn.deleted_at
+                FROM note_references nr
+                LEFT JOIN notes tn ON tn.id = nr.target_note_id
+                WHERE nr.note_id = ?
+                ORDER BY nr.position ASC
+                """.trimIndent(),
+                arrayOf(noteId)
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val isMissing = c.isNull(3)
+                    val targetBody = if (isMissing) "" else c.getString(5).replace("\r\n", "\n").trim()
+                    references.add(
+                        NoteReference(
+                            id = c.getString(0),
+                            targetNoteId = c.getString(1),
+                            position = c.getInt(2),
+                            targetTitle = if (isMissing) "" else c.getString(4),
+                            targetPreview = targetBody.lineSequence().take(24).joinToString("\n").take(1600),
+                            isTargetMissing = isMissing,
+                            isTargetInTrash = !isMissing && !c.isNull(6)
+                        )
+                    )
+                }
+            }
+
             NoteDetail(
                 id = row.id,
                 title = row.title,
@@ -331,6 +394,7 @@ class NotesRepository(
                 todoItems = todos,
                 daysEntries = days,
                 attachments = attachments,
+                references = references,
                 blockOrder = parseBlockOrder(row.blockOrder)
             )
         }
@@ -413,6 +477,17 @@ class NotesRepository(
                         put("position", idx)
                     }
                     db.insert("note_attachments", null, link)
+                }
+
+                db.delete("note_references", "note_id = ?", arrayOf(detail.id))
+                detail.references.forEachIndexed { idx, ref ->
+                    val link = ContentValues().apply {
+                        put("id", ref.id.ifBlank { UUID.randomUUID().toString() })
+                        put("note_id", detail.id)
+                        put("target_note_id", ref.targetNoteId)
+                        put("position", idx)
+                    }
+                    db.insert("note_references", null, link)
                 }
                 db.setTransactionSuccessful()
             } finally {

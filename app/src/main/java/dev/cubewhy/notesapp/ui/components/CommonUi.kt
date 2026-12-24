@@ -66,6 +66,9 @@ import dev.cubewhy.notesapp.data.NoteAttachment
 import dev.cubewhy.notesapp.data.NoteSummary
 import dev.cubewhy.notesapp.ui.theme.AmberPin
 import java.io.File
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Link
+import dev.cubewhy.notesapp.data.NoteReference
 
 @Composable
 fun SwipeableSnackbarHost(
@@ -307,6 +310,66 @@ fun NoteSummaryCard(
                             .fillMaxWidth()
                             .padding(end = if (!hasTitle && !hasDays) badgeClearance else 0.dp)
                     )
+                }
+
+                if (note.references.isNotEmpty()) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        note.references.forEach { ref ->
+                            val isMissing = ref.isTargetMissing
+                            val labelText = when {
+                                isMissing -> stringResource(R.string.editor_ref_missing)
+                                ref.targetTitle.isNotBlank() -> ref.targetTitle
+                                ref.isTargetInTrash && ref.targetPreview.isNotBlank() ->
+                                    "${stringResource(R.string.editor_ref_in_trash)} · ${ref.targetPreview}"
+                                ref.isTargetInTrash -> stringResource(R.string.editor_ref_in_trash)
+                                ref.targetPreview.isNotBlank() -> ref.targetPreview
+                                else -> stringResource(R.string.editor_ref_untitled)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isMissing) {
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isMissing) Icons.Outlined.Link else Icons.Outlined.Description,
+                                        contentDescription = null,
+                                        tint = if (isMissing) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = labelText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isMissing) {
+                                            MaterialTheme.colorScheme.onErrorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 5,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (thumbnailFile != null && thumbnailFile.exists()) {

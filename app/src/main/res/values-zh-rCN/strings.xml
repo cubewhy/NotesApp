@@ -230,6 +230,16 @@
     <string name="widget_note_empty">空笔记</string>
     <string name="widget_tap_to_choose">点击选择笔记</string>
 
+    <!-- Note references -->
+    <string name="editor_insert_note_ref">引用笔记</string>
+    <string name="editor_ref_picker_title">选择要引用的笔记</string>
+    <string name="editor_ref_picker_search">搜索笔记</string>
+    <string name="editor_ref_picker_empty">没有匹配的笔记</string>
+    <string name="editor_ref_missing">引用的笔记已删除或缺失</string>
+    <string name="editor_ref_in_trash">位于回收站</string>
+    <string name="editor_ref_untitled">无标题笔记</string>
+    <string name="editor_ref_remove">移除引用</string>
+
     <!-- About -->
     <string name="about_version">版本 %1$s</string>
     <string name="about_license">基于 GNU GPL v3.0 协议开源</string>

@@ -8,6 +8,7 @@ import dev.cubewhy.notesapp.data.TodoItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import dev.cubewhy.notesapp.data.NoteReference
 
 object EditorBlockKeys {
     const val TODO_LIST = "todo"
@@ -241,6 +242,27 @@ class NoteEditorHistory(initial: NoteDetail) {
                 attachments = note.attachments.map { item ->
                     if (item.id == attachmentId) item.copy(displayName = trimmed) else item
                 }
+            )
+        }
+    }
+
+    fun addReference(reference: NoteReference) {
+        commitAtomic { note ->
+            if (note.references.any { it.targetNoteId == reference.targetNoteId }) {
+                return@commitAtomic note
+            }
+            note.copy(
+                references = note.references + reference.copy(position = note.references.size)
+            )
+        }
+    }
+
+    fun removeReference(referenceId: String) {
+        commitAtomic { note ->
+            note.copy(
+                references = note.references
+                    .filterNot { it.id == referenceId }
+                    .mapIndexed { idx, item -> item.copy(position = idx) }
             )
         }
     }

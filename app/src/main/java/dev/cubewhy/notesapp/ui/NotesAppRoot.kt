@@ -74,6 +74,8 @@ import dev.cubewhy.notesapp.ui.screens.TrashScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import dev.cubewhy.notesapp.data.ViewMode
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 
 sealed class AppRoute {
     data object Home : AppRoute()
@@ -102,7 +104,8 @@ fun NotesAppRoot(
     val settings by container.preferences.settings.collectAsState()
     val dataVersion by container.repository.dataVersion.collectAsState()
 
-    var route by remember { mutableStateOf<AppRoute>(AppRoute.Home) }
+    val backStack = remember { mutableStateListOf<AppRoute>(AppRoute.Home) }
+    val route = backStack.last()
     var searchQuery by remember { mutableStateOf("") }
     var daysOnlyFilter by remember { mutableStateOf(false) }
 
@@ -117,10 +120,37 @@ fun NotesAppRoot(
     val backProgress = remember { Animatable(0f) }
     var editorBackProgress by remember { mutableFloatStateOf(0f) }
     val activeBackProgress = if (route is AppRoute.Editor) editorBackProgress else backProgress.value
-    val parentRoute: AppRoute? = when (route) {
-        AppRoute.About -> AppRoute.Settings
-        AppRoute.Trash, AppRoute.Settings, is AppRoute.Editor -> AppRoute.Home
-        AppRoute.Home -> null
+    val parentRoute: AppRoute? = backStack.getOrNull(backStack.lastIndex - 1)
+
+    fun navigateTo(target: AppRoute) {
+        backStack.add(target)
+    }
+
+    fun replaceRoot(target: AppRoute) {
+        backStack.clear()
+        backStack.add(target)
+    }
+
+    fun popRoute() {
+        if (backStack.size <= 1) return
+        val prev = backStack.getOrNull(backStack.lastIndex - 1)
+        if (prev !is AppRoute.Editor) {
+            backStack.removeAt(backStack.lastIndex)
+            return
+        }
+        scope.launch {
+            backStack.removeAt(backStack.lastIndex)
+            while (backStack.size > 1) {
+                val top = backStack.last()
+                if (top !is AppRoute.Editor) break
+                val refreshed = container.repository.getNoteDetail(top.note.id)
+                if (refreshed != null) {
+                    backStack[backStack.lastIndex] = top.copy(note = refreshed, isExisting = true)
+                    return@launch
+                }
+                backStack.removeAt(backStack.lastIndex)
+            }
+        }
     }
     fun syncReminders() {
         scope.launch {
@@ -172,7 +202,7 @@ fun NotesAppRoot(
         val targetId = pendingOpenNoteId ?: return@LaunchedEffect
         val detail = container.repository.getNoteDetail(targetId)
         if (detail != null && detail.deletedAt == null) {
-            route = AppRoute.Editor(detail, isExisting = true)
+            navigateTo(AppRoute.Editor(detail, isExisting = true))
         }
         onPendingNoteHandled()
     }
@@ -202,7 +232,7 @@ fun NotesAppRoot(
             progressFlow.collect { event ->
                 backProgress.snapTo(event.progress)
             }
-            route = if (route is AppRoute.About) AppRoute.Settings else AppRoute.Home
+            popRoute()
             backProgress.snapTo(0f)
         } catch (_: CancellationException) {
             backProgress.animateTo(0f, spring(stiffness = 400f))
@@ -221,13 +251,13 @@ fun NotesAppRoot(
                 daysEntries = listOf(DaysEntry(targetEpochDay = DateUtils.todayEpochDay(), position = 0))
             )
         }
-        route = AppRoute.Editor(draft, isExisting = false)
+        navigateTo(AppRoute.Editor(draft, isExisting = false))
     }
 
     fun openExistingNote(noteId: String) {
         scope.launch {
             val detail = container.repository.getNoteDetail(noteId) ?: return@launch
-            route = AppRoute.Editor(detail, isExisting = true)
+            navigateTo(AppRoute.Editor(detail, isExisting = true))
         }
     }
 
@@ -264,7 +294,7 @@ fun NotesAppRoot(
                     selected = route is AppRoute.Home,
                     onClick = {
                         scope.launch { drawerState.close() }
-                        route = AppRoute.Home
+                        replaceRoot(AppRoute.Home)
                     },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
@@ -276,7 +306,7 @@ fun NotesAppRoot(
                     onClick = {
                         scope.launch { drawerState.close() }
                         trashSelectedIds = emptySet()
-                        route = AppRoute.Trash
+                        replaceRoot(AppRoute.Trash)
                     },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
@@ -287,7 +317,7 @@ fun NotesAppRoot(
                     selected = route is AppRoute.Settings || route is AppRoute.About,
                     onClick = {
                         scope.launch { drawerState.close() }
-                        route = AppRoute.Settings
+                        replaceRoot(AppRoute.Settings)
                     },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
@@ -347,6 +377,27 @@ fun NotesAppRoot(
                                 onOpenAbout = {},
                                 onBack = {}
                             )
+
+                            is AppRoute.Editor -> key(parentRoute.note.id) {
+                                EditorScreen(
+                                    initialNote = parentRoute.note,
+                                    isExistingNote = parentRoute.isExisting,
+                                    editorFontSizeSp = settings.editorFontSizeSp,
+                                    homeFontSizeSp = settings.homeFontSizeSp,
+                                    previewMaxLines = settings.previewMaxLines,
+                                    repository = container.repository,
+                                    attachmentStore = container.attachmentStore,
+                                    audioPlayback = container.audioPlayback,
+                                    onSuppressNextLock = {},
+                                    onRemindersChanged = {},
+                                    onBack = {},
+                                    onMovedToTrash = {},
+                                    onDeletedForever = {},
+                                    onOpenNote = {},
+                                    onBackProgressChange = {},
+                                    isPreview = true
+                                )
+                            }
 
                             else -> Unit
                         }
@@ -456,7 +507,7 @@ fun NotesAppRoot(
                                 )
                             }
                         },
-                        onBack = { route = AppRoute.Home },
+                        onBack = ::popRoute,
                         resolveAttachmentFile = container.attachmentStore::fileFor
                     )
 
@@ -469,19 +520,22 @@ fun NotesAppRoot(
                         onSetAuthenticating = onSetAuthenticating,
                         onSuppressNextLock = onSuppressNextLock,
                         onDataRestored = { syncReminders() },
-                        onOpenAbout = { route = AppRoute.About },
-                        onBack = { route = AppRoute.Home }
+                        onOpenAbout = { navigateTo(AppRoute.About) },
+                        onBack = ::popRoute
                     )
 
                     AppRoute.About -> AboutScreen(
                         onSuppressNextLock = onSuppressNextLock,
-                        onBack = { route = AppRoute.Settings }
+                        onBack = ::popRoute
                     )
 
-                    is AppRoute.Editor -> EditorScreen(
+                    is AppRoute.Editor -> key(current.note.id) {
+                        EditorScreen(
                         initialNote = current.note,
                         isExistingNote = current.isExisting,
                         editorFontSizeSp = settings.editorFontSizeSp,
+                        homeFontSizeSp = settings.homeFontSizeSp,
+                        previewMaxLines = settings.previewMaxLines,
                         repository = container.repository,
                         attachmentStore = container.attachmentStore,
                         audioPlayback = container.audioPlayback,
@@ -491,10 +545,10 @@ fun NotesAppRoot(
                             if (!current.isExisting) {
                                 pendingScrollNoteId = current.note.id
                             }
-                            route = AppRoute.Home
+                            popRoute()
                         },
                         onMovedToTrash = {
-                            route = AppRoute.Home
+                            popRoute()
                             scope.launch {
                                 snackbarHostState.showSnackbar(
                                     resources.getString(R.string.editor_note_moved_to_trash)
@@ -502,15 +556,28 @@ fun NotesAppRoot(
                             }
                         },
                         onDeletedForever = {
-                            route = AppRoute.Home
+                            popRoute()
                             scope.launch {
                                 snackbarHostState.showSnackbar(
                                     resources.getString(R.string.deleted_count, 1)
                                 )
                             }
                         },
+                        onOpenNote = { targetId ->
+                            scope.launch {
+                                val detail = container.repository.getNoteDetail(targetId)
+                                if (detail != null) {
+                                    navigateTo(AppRoute.Editor(detail, isExisting = true))
+                                } else {
+                                    snackbarHostState.showSnackbar(
+                                        resources.getString(R.string.editor_ref_missing)
+                                    )
+                                }
+                            }
+                        },
                         onBackProgressChange = { editorBackProgress = it }
                     )
+                    }
                 }
                 }
             }

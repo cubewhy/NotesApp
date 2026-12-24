@@ -171,6 +171,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.ui.text.style.TextOverflow
+import dev.cubewhy.notesapp.data.NoteReference
+import dev.cubewhy.notesapp.data.NoteSummary
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import dev.cubewhy.notesapp.ui.components.NotePickerScreen
 
 private val editorPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -186,6 +194,8 @@ fun EditorScreen(
     initialNote: NoteDetail,
     isExistingNote: Boolean,
     editorFontSizeSp: Int,
+    homeFontSizeSp: Int = editorFontSizeSp,
+    previewMaxLines: Int = 4,
     repository: NotesRepository,
     attachmentStore: AttachmentStore,
     audioPlayback: AudioPlaybackController,
@@ -194,7 +204,9 @@ fun EditorScreen(
     onBack: () -> Unit,
     onMovedToTrash: () -> Unit,
     onDeletedForever: () -> Unit,
-    onBackProgressChange: (Float) -> Unit = {}
+    onOpenNote: (String) -> Unit = {},
+    onBackProgressChange: (Float) -> Unit = {},
+    isPreview: Boolean = false
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -228,11 +240,15 @@ fun EditorScreen(
     val playbackState by audioPlayback.state.collectAsState()
 
     var showInsertSheet by remember { mutableStateOf(false) }
+    var showRefPickerSheet by remember { mutableStateOf(false) }
+    var refSearchQuery by remember { mutableStateOf("") }
+    var refDaysOnly by remember { mutableStateOf(false) }
+    var refCandidates by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
     var showMenuSheet by remember { mutableStateOf(false) }
     var showRecorderDialog by remember { mutableStateOf(false) }
     var showDeleteForeverDialog by remember { mutableStateOf(false) }
     var viewingImage by remember { mutableStateOf<NoteAttachment?>(null) }
-    var isExiting by remember { mutableStateOf(false) }
+    var isExiting by remember(initialNote.id) { mutableStateOf(false) }
     var movedToTrash by remember { mutableStateOf(false) }
 
     var searchActive by remember { mutableStateOf(false) }
@@ -243,11 +259,13 @@ fun EditorScreen(
     val fieldTextLayouts = remember { mutableStateMapOf<String, androidx.compose.ui.text.TextLayoutResult>() }
 
     val backProgress = remember { Animatable(0f) }
-    LaunchedEffect(backProgress) {
-        snapshotFlow { backProgress.value }.collect { onBackProgressChange(it) }
-    }
-    DisposableEffect(Unit) {
-        onDispose { onBackProgressChange(0f) }
+    if (!isPreview) {
+        LaunchedEffect(backProgress) {
+            snapshotFlow { backProgress.value }.collect { onBackProgressChange(it) }
+        }
+        DisposableEffect(Unit) {
+            onDispose { onBackProgressChange(0f) }
+        }
     }
 
     val orderedBlockKeys = remember(note.daysEntries, note.todoItems, note.blockOrder) {
@@ -397,9 +415,48 @@ fun EditorScreen(
         }
     }
 
+    fun openReferencedNote(ref: NoteReference) {
+        if (isExiting) return
+        if (ref.isTargetMissing) {
+            scope.launch {
+                snackbarHostState.showSnackbar(resources.getString(R.string.editor_ref_missing))
+            }
+            return
+        }
+        isExiting = true
+        exitKeyboardController?.hide()
+        exitFocusManager.clearFocus(force = true)
+        scope.launch {
+            val current = history.currentNote
+            val dirty = history.isDirty
+            attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
+            if (current.isMeaningfullyEmpty()) {
+                if (isExistingNote) {
+                    repository.deletePermanently(listOf(current.id))
+                    onRemindersChanged()
+                }
+                attachmentStore.collectGarbage()
+            } else if (dirty) {
+                val savedAt = repository.saveNote(current, runGc = true, touchUpdatedAt = true)
+                history.markSaved(savedAt)
+                onRemindersChanged()
+            } else {
+                attachmentStore.collectGarbage()
+            }
+            onOpenNote(ref.targetNoteId)
+        }
+    }
+
+    LaunchedEffect(showRefPickerSheet, refSearchQuery, refDaysOnly, note.references) {
+        if (!showRefPickerSheet) return@LaunchedEffect
+        val existingIds = note.references.map { it.targetNoteId }.toSet()
+        refCandidates = repository.getActiveNotes(query = refSearchQuery, daysOnly = refDaysOnly)
+            .filter { it.id != note.id && it.id !in existingIds }
+    }
+
     // Predictive back gesture: close search bar first if open; otherwise save and navigate back smoothly.
     PredictiveBackHandler(
-        enabled = viewingImage == null && !showInsertSheet && !showMenuSheet && !showRecorderDialog && !showDeleteForeverDialog
+        enabled = !isPreview && viewingImage == null && !showInsertSheet && !showRefPickerSheet && !showMenuSheet && !showRecorderDialog && !showDeleteForeverDialog
     ) { progressFlow ->
         if (searchActive) {
             try {
@@ -881,6 +938,90 @@ fun EditorScreen(
                         }
                     }
 
+                    if (note.references.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            note.references.forEach { ref ->
+                                val isMissing = ref.isTargetMissing
+                                val isInTrash = ref.isTargetInTrash
+                                val titleText = when {
+                                    isMissing -> stringResource(R.string.editor_ref_missing)
+                                    ref.targetTitle.isNotBlank() -> ref.targetTitle
+                                    else -> null
+                                }
+                                val subtitleText = when {
+                                    isMissing -> null
+                                    isInTrash && ref.targetPreview.isNotBlank() ->
+                                        "${stringResource(R.string.editor_ref_in_trash)} · ${ref.targetPreview}"
+                                    isInTrash -> stringResource(R.string.editor_ref_in_trash)
+                                    ref.targetPreview.isNotBlank() -> ref.targetPreview
+                                    else -> null
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isMissing) {
+                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { openReferencedNote(ref) }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isMissing) Icons.Outlined.Link else Icons.Outlined.Description,
+                                            contentDescription = null,
+                                            tint = if (isMissing) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            if (titleText != null) {
+                                                Text(
+                                                    text = titleText,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = if (isMissing) {
+                                                        MaterialTheme.colorScheme.onErrorContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (subtitleText != null) {
+                                                Text(
+                                                    text = subtitleText,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = previewMaxLines,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        IconButton(onClick = { history.removeReference(ref.id) }) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = stringResource(R.string.editor_ref_remove),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Keep body field generously sized and clickable below without using weight inside verticalScroll.
                     val editorBodyStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1037,7 +1178,52 @@ fun EditorScreen(
                         history.addDaysEntry(DaysEntry(targetEpochDay = DateUtils.todayEpochDay()))
                     }
                 )
+                SheetActionRow(
+                    icon = Icons.Outlined.Link,
+                    label = stringResource(R.string.editor_insert_note_ref),
+                    onClick = {
+                        showInsertSheet = false
+                        refSearchQuery = ""
+                        refDaysOnly = false
+                        showRefPickerSheet = true
+                    }
+                )
                 Spacer(Modifier.height(16.dp))
+            }
+        }
+
+        if (showRefPickerSheet) {
+            Dialog(
+                onDismissRequest = { showRefPickerSheet = false },
+                properties = DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false
+                )
+            ) {
+                NotePickerScreen(
+                    query = refSearchQuery,
+                    daysOnly = refDaysOnly,
+                    notes = refCandidates,
+                    noteFontSizeSp = homeFontSizeSp,
+                    previewMaxLines = previewMaxLines,
+                    resolveAttachmentFile = attachmentStore::fileFor,
+                    onQueryChange = { refSearchQuery = it },
+                    onToggleDaysOnly = { refDaysOnly = !refDaysOnly },
+                    onNoteSelected = { candidate ->
+                        val preview = candidate.bodyPreview.take(1600)
+                        history.addReference(
+                            NoteReference(
+                                targetNoteId = candidate.id,
+                                targetTitle = candidate.title,
+                                targetPreview = preview
+                            )
+                        )
+                        showRefPickerSheet = false
+                    },
+                    onClose = { showRefPickerSheet = false },
+                    emptyText = stringResource(R.string.editor_ref_picker_empty),
+                    searchPlaceholder = stringResource(R.string.editor_ref_picker_search)
+                )
             }
         }
 

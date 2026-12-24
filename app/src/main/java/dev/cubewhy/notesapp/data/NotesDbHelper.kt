@@ -99,12 +99,31 @@ class NotesDbHelper(private val appContext: Context) :
         )
         db.execSQL("CREATE INDEX idx_note_attachments_note ON note_attachments(note_id, position)")
         db.execSQL("CREATE INDEX idx_note_attachments_sha ON note_attachments(sha256)")
+        createNoteReferencesTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE notes ADD COLUMN block_order TEXT NOT NULL DEFAULT ''")
         }
+        if (oldVersion < 3) {
+            createNoteReferencesTable(db)
+        }
+    }
+
+    private fun createNoteReferencesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS note_references (
+                id TEXT PRIMARY KEY,
+                note_id TEXT NOT NULL,
+                target_note_id TEXT NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0,
+                FOREIGN KEY(note_id) REFERENCES notes(id) ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_note_references_note ON note_references(note_id, position)")
     }
 
     fun closeSafely() {
@@ -115,6 +134,6 @@ class NotesDbHelper(private val appContext: Context) :
 
     companion object {
         const val DB_NAME = "notes.db"
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
     }
 }

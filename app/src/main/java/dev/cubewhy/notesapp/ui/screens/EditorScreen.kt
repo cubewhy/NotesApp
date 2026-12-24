@@ -110,6 +110,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -237,6 +238,9 @@ fun EditorScreen(
     var searchActive by remember { mutableStateOf(false) }
     var inNoteQuery by remember { mutableStateOf("") }
     var activeMatchIndex by remember { mutableIntStateOf(0) }
+    var scrollContentCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    val matchTargetCoords = remember { mutableStateMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
+    val fieldTextLayouts = remember { mutableStateMapOf<String, androidx.compose.ui.text.TextLayoutResult>() }
 
     val backProgress = remember { Animatable(0f) }
     LaunchedEffect(backProgress) {
@@ -260,6 +264,36 @@ fun EditorScreen(
 
     LaunchedEffect(searchMatches.size) {
         activeMatchIndex = if (searchMatches.isEmpty()) 0 else activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
+    }
+
+    val scrollDensity = LocalDensity.current
+    LaunchedEffect(searchActive, inNoteQuery, activeMatchIndex, searchMatches) {
+        if (!searchActive || inNoteQuery.isBlank()) return@LaunchedEffect
+        val match = searchMatches.getOrNull(activeMatchIndex) ?: return@LaunchedEffect
+        val rootCoords = scrollContentCoords ?: return@LaunchedEffect
+        val coordKey = when {
+            match.fieldKey.startsWith(FIELD_TODO_PREFIX) -> EditorBlockKeys.TODO_LIST
+            match.fieldKey.startsWith(FIELD_DAYS_PREFIX) -> EditorBlockKeys.daysKey(
+                match.fieldKey.removePrefix(FIELD_DAYS_PREFIX)
+            )
+            else -> match.fieldKey
+        }
+        val targetCoords = matchTargetCoords[coordKey] ?: return@LaunchedEffect
+        if (!rootCoords.isAttached || !targetCoords.isAttached) return@LaunchedEffect
+        val topInContent = rootCoords.localPositionOf(
+            targetCoords,
+            androidx.compose.ui.geometry.Offset.Zero
+        ).y
+        val lineOffsetY = fieldTextLayouts[match.fieldKey]?.let { layout ->
+            val maxIndex = (layout.layoutInput.text.length - 1).coerceAtLeast(0)
+            val safeOffset = match.start.coerceIn(0, maxIndex)
+            layout.getBoundingBox(safeOffset).top
+        } ?: 0f
+        val marginPx = with(scrollDensity) { 72.dp.toPx() }
+        val targetScroll = (topInContent + lineOffsetY - marginPx)
+            .toInt()
+            .coerceIn(0, scrollState.maxValue)
+        scrollState.animateScrollTo(targetScroll)
     }
 
     LaunchedEffect(searchActive) {
@@ -614,6 +648,9 @@ fun EditorScreen(
                                 .fillMaxSize()
                                 .verticalScroll(scrollState)
                                 .heightIn(min = viewportMinHeight)
+                                .onGloballyPositioned {
+                                    scrollContentCoords = it
+                                }
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -631,7 +668,11 @@ fun EditorScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             visualTransformation = highlightTransformation(FIELD_TITLE),
-                            singleLine = false
+                            singleLine = false,
+                            onTextLayout = { fieldTextLayouts[FIELD_TITLE] = it },
+                            modifier = Modifier.onGloballyPositioned {
+                                matchTargetCoords[FIELD_TITLE] = it
+                            }
                         )
                         Text(
                             text = stringResource(
@@ -775,7 +816,9 @@ fun EditorScreen(
                                     onMoveItem = { fromIdx, toIdx -> history.moveTodoItem(fromIdx, toIdx) },
                                     onRemove = { history.removeTodoItem(it) },
                                     onAddItem = { history.addTodoItem("") },
-                                    modifier = blockWrapperModifier
+                                    modifier = blockWrapperModifier.onGloballyPositioned {
+                                        matchTargetCoords[EditorBlockKeys.TODO_LIST] = it
+                                    }
                                 )
                             } else {
                                 val entry = daysByKey[blockKey]
@@ -790,7 +833,9 @@ fun EditorScreen(
                                             history.updateDaysEntry(updated)
                                         },
                                         onRemove = { history.removeDaysEntry(entry.id) },
-                                        modifier = blockWrapperModifier
+                                        modifier = blockWrapperModifier.onGloballyPositioned {
+                                            matchTargetCoords[blockKey] = it
+                                        }
                                     )
                                 }
                             }
@@ -865,10 +910,14 @@ fun EditorScreen(
                             textStyle = editorBodyStyle,
                             visualTransformation = highlightTransformation(FIELD_BODY),
                             singleLine = false,
+                            onTextLayout = { fieldTextLayouts[FIELD_BODY] = it },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 220.dp)
                                 .focusRequester(bodyFocusRequester)
+                                .onGloballyPositioned {
+                                    matchTargetCoords[FIELD_BODY] = it
+                                }
                         )
                     }
                         }
@@ -1286,6 +1335,7 @@ private fun PlainField(
     textStyle: TextStyle,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean,
+    onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
@@ -1302,6 +1352,7 @@ private fun PlainField(
             visualTransformation = visualTransformation,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             singleLine = singleLine,
+            onTextLayout = onTextLayout,
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -1315,6 +1366,7 @@ private fun PlainField(
     textStyle: TextStyle,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean,
+    onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
@@ -1331,6 +1383,7 @@ private fun PlainField(
             visualTransformation = visualTransformation,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             singleLine = singleLine,
+            onTextLayout = onTextLayout,
             modifier = Modifier.fillMaxWidth()
         )
     }

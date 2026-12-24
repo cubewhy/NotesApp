@@ -231,6 +231,20 @@ class NoteEditorHistory(initial: NoteDetail) {
         }
     }
 
+    fun renameAttachment(attachmentId: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        commitAtomic { note ->
+            val current = note.attachments.firstOrNull { it.id == attachmentId } ?: return@commitAtomic note
+            if (current.displayName == trimmed) return@commitAtomic note
+            note.copy(
+                attachments = note.attachments.map { item ->
+                    if (item.id == attachmentId) item.copy(displayName = trimmed) else item
+                }
+            )
+        }
+    }
+
     fun togglePinned() {
         commitAtomic { note -> note.copy(isPinned = !note.isPinned) }
     }

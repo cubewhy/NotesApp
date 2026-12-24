@@ -743,6 +743,9 @@ fun EditorScreen(
                                         )
                                     },
                                     onSeekTo = { audioPlayback.seekTo(it) },
+                                    onRename = { newName ->
+                                        history.renameAttachment(attachment.id, newName)
+                                    },
                                     onRemove = {
                                         if (playbackState.activeKey == attachment.id) {
                                             audioPlayback.stop()

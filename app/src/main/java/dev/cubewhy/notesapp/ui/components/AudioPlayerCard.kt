@@ -1,6 +1,7 @@
 package dev.cubewhy.notesapp.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.rounded.Pause
@@ -20,7 +24,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +35,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.cubewhy.notesapp.R
@@ -42,6 +59,7 @@ fun AudioPlayerCard(
     playbackState: AudioPlaybackState,
     onTogglePlay: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onRename: ((String) -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -102,12 +120,115 @@ fun AudioPlayerCard(
                 Spacer(Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = attachment.displayName.ifBlank { stringResource(R.string.audio_default_title) },
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    var isEditingTitle by remember { mutableStateOf(false) }
+                    var titleDraft by remember(attachment.displayName) {
+                        mutableStateOf(
+                            TextFieldValue(
+                                text = attachment.displayName,
+                                selection = TextRange(attachment.displayName.length)
+                            )
+                        )
+                    }
+                    val focusRequester = remember { FocusRequester() }
+                    val focusManager = LocalFocusManager.current
+                    var hadFocus by remember { mutableStateOf(false) }
+
+                    fun commitTitle() {
+                        val trimmed = titleDraft.text.trim()
+                        if (trimmed.isNotEmpty() && trimmed != attachment.displayName) {
+                            onRename?.invoke(trimmed)
+                        } else {
+                            titleDraft = TextFieldValue(
+                                text = attachment.displayName,
+                                selection = TextRange(attachment.displayName.length)
+                            )
+                        }
+                        isEditingTitle = false
+                        hadFocus = false
+                    }
+
+                    LaunchedEffect(isEditingTitle) {
+                        if (isEditingTitle) {
+                            focusRequester.requestFocus()
+                        }
+                    }
+
+                    val pendingSaveOnDispose = remember { arrayOf<(() -> Unit)?>(null) }
+                    pendingSaveOnDispose[0] = {
+                        if (isEditingTitle) {
+                            val trimmed = titleDraft.text.trim()
+                            if (trimmed.isNotEmpty() && trimmed != attachment.displayName) {
+                                onRename?.invoke(trimmed)
+                            }
+                        }
+                    }
+
+                    BackHandler(enabled = isEditingTitle && onRename != null) {
+                        commitTitle()
+                        focusManager.clearFocus()
+                    }
+
+                    DisposableEffect(Unit) {
+                        onDispose {
+                            pendingSaveOnDispose[0]?.invoke()
+                        }
+                    }
+
+                    if (isEditingTitle && onRename != null) {
+                        BasicTextField(
+                            value = titleDraft,
+                            onValueChange = { titleDraft = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.titleSmall.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    commitTitle()
+                                    focusManager.clearFocus()
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                                .onFocusChanged { state ->
+                                    if (state.isFocused) {
+                                        hadFocus = true
+                                    } else if (hadFocus) {
+                                        commitTitle()
+                                    }
+                                }
+                        )
+                    } else {
+                        var titleLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+                        Text(
+                            text = attachment.displayName.ifBlank { stringResource(R.string.audio_default_title) },
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { titleLayoutResult = it },
+                            modifier = if (onRename != null) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .pointerInput(attachment.displayName) {
+                                        detectTapGestures { tapOffset ->
+                                            val rawOffset = titleLayoutResult?.getOffsetForPosition(tapOffset)
+                                                ?: attachment.displayName.length
+                                            val cursorOffset = rawOffset.coerceIn(0, attachment.displayName.length)
+                                            titleDraft = TextFieldValue(
+                                                text = attachment.displayName,
+                                                selection = TextRange(cursorOffset)
+                                            )
+                                            isEditingTitle = true
+                                        }
+                                    }
+                            } else {
+                                Modifier.fillMaxWidth()
+                            }
+                        )
+                    }
                     Text(
                         text = "${DateUtils.formatDuration(displayPositionMs)} / ${DateUtils.formatDuration(totalDurationMs)}",
                         style = MaterialTheme.typography.labelSmall,

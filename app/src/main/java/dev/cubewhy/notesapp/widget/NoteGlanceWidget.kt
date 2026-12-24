@@ -235,9 +235,10 @@ private fun NoteWidgetContent(
             .fillMaxSize()
             .background(GlanceTheme.colors.surface)
             .cornerRadius(20.dp)
+            .clickable(openAction)
     ) {
         LazyColumn(
-            modifier = GlanceModifier.fillMaxSize()
+            modifier = GlanceModifier.fillMaxWidth()
         ) {
             item(itemId = 1L) {
                 Column(
@@ -271,7 +272,7 @@ private fun NoteWidgetContent(
                         items.forEach { item ->
                             when (item) {
                                 is WidgetContentItem.Days -> DaysWidgetRow(context, item.entry, openAction)
-                                is WidgetContentItem.Todo -> TodoWidgetRow(note.id, item.item)
+                                is WidgetContentItem.Todo -> TodoWidgetRow(note.id, item.item, openAction)
                                 is WidgetContentItem.ImageItem -> ImageWidgetRow(context, item.file, openAction)
                                 is WidgetContentItem.AudioItem -> AudioWidgetRow(context, item.attachment, openAction)
                                 is WidgetContentItem.Body -> BodyWidgetRow(item.text, openAction)
@@ -328,12 +329,16 @@ private fun DaysWidgetRow(
 }
 
 @Composable
-private fun TodoWidgetRow(noteId: String, item: TodoItem) {
+private fun TodoWidgetRow(
+    noteId: String,
+    item: TodoItem,
+    openAction: androidx.glance.action.Action
+) {
     val params = actionParametersOf(
         ToggleTodoAction.KEY_NOTE_ID to noteId,
         ToggleTodoAction.KEY_TODO_ID to item.id
     )
-    Column(modifier = GlanceModifier.fillMaxWidth()) {
+    Column(modifier = GlanceModifier.fillMaxWidth().clickable(openAction)) {
         CheckBox(
             checked = item.isDone,
             onCheckedChange = actionRunCallback<ToggleTodoAction>(params),

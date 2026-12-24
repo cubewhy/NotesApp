@@ -41,6 +41,8 @@ import dev.cubewhy.notesapp.R
 import dev.cubewhy.notesapp.data.NoteAttachment
 import dev.cubewhy.notesapp.data.NoteSummary
 import java.io.File
+import androidx.compose.foundation.lazy.rememberLazyListState
+import dev.cubewhy.notesapp.core.DateUtils
 
 @Composable
 fun NotePickerScreen(
@@ -163,22 +165,38 @@ fun NotePickerScreen(
                     )
                 }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp)
-                ) {
-                    items(notes, key = { it.id }) { note ->
-                        NoteSummaryCard(
-                            note = note,
-                            isSelected = false,
-                            isSelectionMode = false,
-                            isGrid = false,
-                            resolveAttachmentFile = resolveAttachmentFile,
-                            onClick = { onNoteSelected(note) },
-                            noteFontSizeSp = noteFontSizeSp,
-                            previewMaxLines = previewMaxLines
-                        )
+                val listState = rememberLazyListState()
+                val scrollAdapter = rememberListFastScrollAdapter(listState) { idx ->
+                    notes.getOrNull(idx)?.let { DateUtils.formatShortDate(it.updatedAt) }
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 24.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(notes, key = { it.id }) { note ->
+                            NoteSummaryCard(
+                                note = note,
+                                isSelected = false,
+                                isSelectionMode = false,
+                                isGrid = false,
+                                resolveAttachmentFile = resolveAttachmentFile,
+                                onClick = { onNoteSelected(note) },
+                                noteFontSizeSp = noteFontSizeSp,
+                                previewMaxLines = previewMaxLines
+                            )
+                        }
                     }
+
+                    DateFastScrollbar(
+                        adapter = scrollAdapter,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(bottom = 12.dp)
+                    )
                 }
             }
         }

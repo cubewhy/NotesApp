@@ -73,6 +73,7 @@ import dev.cubewhy.notesapp.ui.screens.SettingsScreen
 import dev.cubewhy.notesapp.ui.screens.TrashScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import dev.cubewhy.notesapp.data.ViewMode
 
 sealed class AppRoute {
     data object Home : AppRoute()
@@ -109,6 +110,7 @@ fun NotesAppRoot(
     var trashNotes by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
     var homeSelectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var trashSelectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingScrollNoteId by remember { mutableStateOf<String?>(null) }
 
     var startupUpdateRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
@@ -131,6 +133,33 @@ fun NotesAppRoot(
         homeNotes = container.repository.getActiveNotes(query = searchQuery, daysOnly = daysOnlyFilter)
         val validIds = homeNotes.map { it.id }.toSet()
         homeSelectedIds = homeSelectedIds.intersect(validIds)
+    }
+
+    LaunchedEffect(route, homeNotes, pendingScrollNoteId, settings.viewMode) {
+        val targetId = pendingScrollNoteId ?: return@LaunchedEffect
+        if (route !is AppRoute.Home) return@LaunchedEffect
+        val pinned = homeNotes.filter { it.isPinned }
+        val others = homeNotes.filterNot { it.isPinned }
+        val targetIndex = buildList<String?> {
+            if (pinned.isNotEmpty()) {
+                add(null)
+                pinned.forEach { add(it.id) }
+            }
+            if (others.isNotEmpty()) {
+                if (pinned.isNotEmpty()) add(null)
+                others.forEach { add(it.id) }
+            }
+        }.indexOf(targetId)
+        if (targetIndex >= 0) {
+            if (settings.viewMode == ViewMode.LIST) {
+                homeListState.animateScrollToItem(targetIndex)
+            } else {
+                homeGridState.animateScrollToItem(targetIndex)
+            }
+            pendingScrollNoteId = null
+        } else if (container.repository.getNoteDetail(targetId) == null) {
+            pendingScrollNoteId = null
+        }
     }
 
     LaunchedEffect(dataVersion) {
@@ -458,7 +487,12 @@ fun NotesAppRoot(
                         audioPlayback = container.audioPlayback,
                         onSuppressNextLock = onSuppressNextLock,
                         onRemindersChanged = ::syncReminders,
-                        onBack = { route = AppRoute.Home },
+                        onBack = {
+                            if (!current.isExisting) {
+                                pendingScrollNoteId = current.note.id
+                            }
+                            route = AppRoute.Home
+                        },
                         onMovedToTrash = {
                             route = AppRoute.Home
                             scope.launch {

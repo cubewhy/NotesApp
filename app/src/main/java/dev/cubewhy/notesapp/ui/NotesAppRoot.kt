@@ -132,7 +132,12 @@ fun NotesAppRoot(
     }
 
     fun popRoute() {
-        if (backStack.size <= 1) return
+        if (backStack.size <= 1) {
+            if (backStack.lastOrNull() !is AppRoute.Home) {
+                replaceRoot(AppRoute.Home)
+            }
+            return
+        }
         val prev = backStack.getOrNull(backStack.lastIndex - 1)
         if (prev !is AppRoute.Editor) {
             backStack.removeAt(backStack.lastIndex)
@@ -317,7 +322,8 @@ fun NotesAppRoot(
                     selected = route is AppRoute.Settings || route is AppRoute.About,
                     onClick = {
                         scope.launch { drawerState.close() }
-                        replaceRoot(AppRoute.Settings)
+                        replaceRoot(AppRoute.Home)
+                        navigateTo(AppRoute.Settings)
                     },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )

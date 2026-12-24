@@ -187,14 +187,15 @@ fun SettingsScreen(
             backupManager.exportToUri(uri, password)
                 .onSuccess {
                     preferences.setLastBackupAt(System.currentTimeMillis())
+                    isWorking = false
                     snackbarHostState.showSnackbar(resources.getString(R.string.settings_backup_success))
                 }
                 .onFailure { err ->
+                    isWorking = false
                     snackbarHostState.showSnackbar(
                         resources.getString(R.string.settings_backup_failed, err.message ?: "unknown")
                     )
                 }
-            isWorking = false
         }
     }
 
@@ -229,6 +230,7 @@ fun SettingsScreen(
                     storedFileCount = attachmentStore.countStoredFiles()
                     onDataRestored()
                     val sourceName = resources.getString(importer.displayNameRes)
+                    isWorking = false
                     snackbarHostState.showSnackbar(
                         resources.getString(
                             R.string.settings_external_import_success,
@@ -244,6 +246,7 @@ fun SettingsScreen(
                 }
 
                 is ExternalImportResult.Error -> {
+                    isWorking = false
                     snackbarHostState.showSnackbar(
                         resources.getString(R.string.settings_external_import_failed, res.message)
                     )
@@ -251,7 +254,6 @@ fun SettingsScreen(
             }
             pendingExternalImportUri = null
             selectedExternalImporter = null
-            isWorking = false
         }
     }
 

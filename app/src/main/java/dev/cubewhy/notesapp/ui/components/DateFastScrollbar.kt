@@ -3,6 +3,7 @@ package dev.cubewhy.notesapp.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -78,20 +80,41 @@ fun rememberListFastScrollAdapter(
 
             override val scrollFraction: Float
                 get() {
+                    if (!listState.canScrollBackward) return 0f
+                    if (!listState.canScrollForward) return 1f
                     val info = listState.layoutInfo
                     val total = info.totalItemsCount
-                    val visible = info.visibleItemsInfo.size
-                    if (total <= 0 || total <= visible) return 0f
-                    val maxIndex = (total - visible).coerceAtLeast(1)
-                    return (listState.firstVisibleItemIndex.toFloat() / maxIndex.toFloat()).coerceIn(0f, 1f)
+                    val visibleItems = info.visibleItemsInfo
+                    if (total <= 0 || visibleItems.isEmpty()) return 0f
+
+                    val spacing = info.mainAxisItemSpacing
+                    val first = visibleItems.first()
+                    val last = visibleItems.last()
+                    val firstExtent = (first.size + spacing).coerceAtLeast(1)
+                    val lastExtent = (last.size + spacing).coerceAtLeast(1)
+
+                    val firstFraction = ((info.viewportStartOffset - first.offset).toFloat() / firstExtent)
+                        .coerceIn(0f, 1f)
+                    val lastFraction = ((info.viewportEndOffset - last.offset).toFloat() / lastExtent)
+                        .coerceIn(0f, 1f)
+
+                    val before = first.index.toFloat() + firstFraction
+                    val after = (total.toFloat() - (last.index.toFloat() + lastFraction)).coerceAtLeast(0f)
+                    val denom = before + after
+                    if (denom <= 0.0001f) return 0f
+                    return (before / denom).coerceIn(0f, 1f)
                 }
 
             override suspend fun scrollToFraction(fraction: Float) {
-                val info = listState.layoutInfo
-                val total = info.totalItemsCount
+                val total = listState.layoutInfo.totalItemsCount
                 if (total <= 0) return
-                val targetIndex = (fraction.coerceIn(0f, 1f) * (total - 1)).roundToInt()
-                listState.scrollToItem(targetIndex)
+                val clamped = fraction.coerceIn(0f, 1f)
+                if (clamped >= 0.995f) {
+                    listState.scrollToItem(total - 1, Int.MAX_VALUE / 2)
+                } else {
+                    val targetIndex = (clamped * (total - 1)).roundToInt()
+                    listState.scrollToItem(targetIndex)
+                }
             }
 
             override fun labelAtFraction(fraction: Float): String? {
@@ -123,19 +146,41 @@ fun rememberGridFastScrollAdapter(
 
             override val scrollFraction: Float
                 get() {
+                    if (!gridState.canScrollBackward) return 0f
+                    if (!gridState.canScrollForward) return 1f
                     val info = gridState.layoutInfo
                     val total = info.totalItemsCount
-                    val visible = info.visibleItemsInfo.size
-                    if (total <= 0 || total <= visible) return 0f
-                    val maxIndex = (total - visible).coerceAtLeast(1)
-                    return (gridState.firstVisibleItemIndex.toFloat() / maxIndex.toFloat()).coerceIn(0f, 1f)
+                    val visibleItems = info.visibleItemsInfo
+                    if (total <= 0 || visibleItems.isEmpty()) return 0f
+
+                    val spacing = info.mainAxisItemSpacing
+                    val first = visibleItems.minByOrNull { it.index } ?: return 0f
+                    val last = visibleItems.maxByOrNull { it.index } ?: return 0f
+                    val firstExtent = (first.size.height + spacing).coerceAtLeast(1)
+                    val lastExtent = (last.size.height + spacing).coerceAtLeast(1)
+
+                    val firstFraction = ((info.viewportStartOffset - first.offset.y).toFloat() / firstExtent)
+                        .coerceIn(0f, 1f)
+                    val lastFraction = ((info.viewportEndOffset - last.offset.y).toFloat() / lastExtent)
+                        .coerceIn(0f, 1f)
+
+                    val before = first.index.toFloat() + firstFraction
+                    val after = (total.toFloat() - (last.index.toFloat() + lastFraction)).coerceAtLeast(0f)
+                    val denom = before + after
+                    if (denom <= 0.0001f) return 0f
+                    return (before / denom).coerceIn(0f, 1f)
                 }
 
             override suspend fun scrollToFraction(fraction: Float) {
                 val total = gridState.layoutInfo.totalItemsCount
                 if (total <= 0) return
-                val targetIndex = (fraction.coerceIn(0f, 1f) * (total - 1)).roundToInt()
-                gridState.scrollToItem(targetIndex)
+                val clamped = fraction.coerceIn(0f, 1f)
+                if (clamped >= 0.995f) {
+                    gridState.scrollToItem(total - 1, Int.MAX_VALUE / 2)
+                } else {
+                    val targetIndex = (clamped * (total - 1)).roundToInt()
+                    gridState.scrollToItem(targetIndex)
+                }
             }
 
             override fun labelAtFraction(fraction: Float): String? {
@@ -192,7 +237,7 @@ fun DateFastScrollbar(
             isPressedOrDragging -> 10.dp
             else -> 6.dp
         },
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f),
         label = "scrollbarWidth"
     )
     val handleHeight by animateDpAsState(
@@ -201,7 +246,7 @@ fun DateFastScrollbar(
             isPressedOrDragging -> 56.dp
             else -> 44.dp
         },
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f),
         label = "scrollbarHeight"
     )
 
@@ -243,6 +288,7 @@ fun DateFastScrollbar(
                         val isNearThumb = kotlin.math.abs(initialFraction - latestAdapter.scrollFraction) < 0.14f
 
                         var dragging = false
+                        var scrollJob: Job? = null
                         val longPressJob = scope.launch {
                             delay(viewConfiguration.longPressTimeoutMillis)
                             if (!dragging) {
@@ -251,7 +297,8 @@ fun DateFastScrollbar(
                                 isEnlarged = true
                                 dragFraction = initialFraction
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                latestAdapter.scrollToFraction(dragFraction)
+                                scrollJob?.cancel()
+                                scrollJob = scope.launch { latestAdapter.scrollToFraction(dragFraction) }
                             }
                         }
 
@@ -269,7 +316,8 @@ fun DateFastScrollbar(
                                     dragFraction = ((change.position.y - handleHeightPx / 2f) / travelPx)
                                         .coerceIn(0f, 1f)
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    scope.launch { latestAdapter.scrollToFraction(dragFraction) }
+                                    scrollJob?.cancel()
+                                    scrollJob = scope.launch { latestAdapter.scrollToFraction(dragFraction) }
                                 }
                                 if (dragging) {
                                     change.consume()
@@ -277,12 +325,14 @@ fun DateFastScrollbar(
                                         .coerceIn(0f, 1f)
                                     if (nextFraction != dragFraction) {
                                         dragFraction = nextFraction
-                                        scope.launch { latestAdapter.scrollToFraction(nextFraction) }
+                                        scrollJob?.cancel()
+                                        scrollJob = scope.launch { latestAdapter.scrollToFraction(nextFraction) }
                                     }
                                 }
                             }
                         } finally {
                             longPressJob.cancel()
+                            scrollJob?.cancel()
                             isPressedOrDragging = false
                             isEnlarged = false
                         }

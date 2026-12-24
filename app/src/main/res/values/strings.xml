@@ -189,6 +189,15 @@
     <string name="settings_import_success">Backup restored successfully</string>
     <string name="settings_import_failed">Backup restore failed: %1$s</string>
     <string name="settings_import_wrong_password">Incorrect password or corrupted archive</string>
+    <string name="settings_import_other_app">Import from another app</string>
+    <string name="settings_import_other_app_desc">Append notes and attachments exported from other note apps</string>
+    <string name="settings_import_other_app_picker_title">Choose source app</string>
+    <string name="settings_external_import_password_title">Enter archive password</string>
+    <string name="settings_external_import_password_desc">This archive is encrypted. Enter its password to import.</string>
+    <string name="settings_external_import_success">Imported %1$d note(s) and %2$d attachment(s) from %3$s</string>
+    <string name="settings_external_import_failed">Import failed: %1$s</string>
+    <string name="import_source_notallyx">NotallyX</string>
+    <string name="import_source_notallyx_desc">Import from NotallyX backup ZIP (notes, checklists, images, audio)</string>
     <string name="settings_storage_gc">Clean unused attachments</string>
     <string name="settings_storage_gc_desc">Remove orphaned deduplicated files (%1$d cached files)</string>
     <string name="settings_storage_gc_done">Removed %1$d unused file(s)</string>

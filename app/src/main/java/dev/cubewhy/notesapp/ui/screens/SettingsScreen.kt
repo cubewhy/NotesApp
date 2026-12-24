@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.NoPhotography
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -101,6 +102,9 @@ import dev.cubewhy.notesapp.data.AutoBackupWorker
 import dev.cubewhy.notesapp.data.BackupManager
 import dev.cubewhy.notesapp.data.ImportResult
 import dev.cubewhy.notesapp.data.ReleaseInfo
+import dev.cubewhy.notesapp.data.importer.ExternalImportManager
+import dev.cubewhy.notesapp.data.importer.ExternalImportResult
+import dev.cubewhy.notesapp.data.importer.ExternalNoteImporter
 import dev.cubewhy.notesapp.data.UpdateChecker
 import dev.cubewhy.notesapp.data.ViewMode
 import dev.cubewhy.notesapp.ui.components.ConfirmActionDialog
@@ -113,6 +117,7 @@ fun SettingsScreen(
     settings: UserSettings,
     preferences: AppPreferences,
     backupManager: BackupManager,
+    externalImportManager: ExternalImportManager,
     attachmentStore: AttachmentStore,
     onSetAuthenticating: (Boolean) -> Unit,
     onSuppressNextLock: () -> Unit,
@@ -135,6 +140,11 @@ fun SettingsScreen(
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var showImportPasswordDialog by remember { mutableStateOf(false) }
     var showImportConfirmDialog by remember { mutableStateOf(false) }
+
+    var showExternalAppPickerDialog by remember { mutableStateOf(false) }
+    var selectedExternalImporter by remember { mutableStateOf<ExternalNoteImporter?>(null) }
+    var pendingExternalImportUri by remember { mutableStateOf<Uri?>(null) }
+    var showExternalImportPasswordDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         storedFileCount = attachmentStore.countStoredFiles()
@@ -195,6 +205,71 @@ fun SettingsScreen(
             }
             pendingImportUri = null
             isWorking = false
+        }
+    }
+
+    fun executeExternalImport(importer: ExternalNoteImporter, uri: Uri, password: String) {
+        scope.launch {
+            isWorking = true
+            when (val res = externalImportManager.importFromUri(importer, uri, password)) {
+                is ExternalImportResult.Success -> {
+                    storedFileCount = attachmentStore.countStoredFiles()
+                    onDataRestored()
+                    val sourceName = resources.getString(importer.displayNameRes)
+                    snackbarHostState.showSnackbar(
+                        resources.getString(
+                            R.string.settings_external_import_success,
+                            res.summary.importedNotes,
+                            res.summary.importedAttachments,
+                            sourceName
+                        )
+                    )
+                }
+
+                ExternalImportResult.WrongPassword -> {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.settings_import_wrong_password))
+                }
+
+                is ExternalImportResult.Error -> {
+                    snackbarHostState.showSnackbar(
+                        resources.getString(R.string.settings_external_import_failed, res.message)
+                    )
+                }
+            }
+            pendingExternalImportUri = null
+            selectedExternalImporter = null
+            isWorking = false
+        }
+    }
+
+    val externalImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val importer = selectedExternalImporter
+        if (uri == null || importer == null) {
+            selectedExternalImporter = null
+            return@rememberLauncherForActivityResult
+        }
+        pendingExternalImportUri = uri
+        scope.launch {
+            isWorking = true
+            externalImportManager.requiresPassword(importer, uri)
+                .onSuccess { encrypted ->
+                    isWorking = false
+                    if (encrypted) {
+                        showExternalImportPasswordDialog = true
+                    } else {
+                        executeExternalImport(importer, uri, "")
+                    }
+                }
+                .onFailure { err ->
+                    isWorking = false
+                    pendingExternalImportUri = null
+                    selectedExternalImporter = null
+                    snackbarHostState.showSnackbar(
+                        resources.getString(R.string.settings_external_import_failed, err.message ?: "unknown")
+                    )
+                }
         }
     }
 
@@ -487,6 +562,16 @@ fun SettingsScreen(
                 }
             )
             ActionSettingRow(
+                icon = Icons.Outlined.MoveToInbox,
+                title = stringResource(R.string.settings_import_other_app),
+                subtitle = stringResource(R.string.settings_import_other_app_desc),
+                onClick = {
+                    if (!isWorking) {
+                        showExternalAppPickerDialog = true
+                    }
+                }
+            )
+            ActionSettingRow(
                 icon = Icons.Outlined.CleaningServices,
                 title = stringResource(R.string.settings_storage_gc),
                 subtitle = stringResource(R.string.settings_storage_gc_desc, storedFileCount),
@@ -593,6 +678,55 @@ fun SettingsScreen(
             onDismiss = {
                 showImportConfirmDialog = false
                 pendingImportUri = null
+            }
+        )
+    }
+
+    if (showExternalAppPickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showExternalAppPickerDialog = false },
+            title = { Text(stringResource(R.string.settings_import_other_app_picker_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    externalImportManager.importers.forEach { importer ->
+                        ListItem(
+                            headlineContent = { Text(stringResource(importer.displayNameRes)) },
+                            supportingContent = { Text(stringResource(importer.descriptionRes)) },
+                            modifier = Modifier.clickable {
+                                showExternalAppPickerDialog = false
+                                selectedExternalImporter = importer
+                                onSuppressNextLock()
+                                externalImportLauncher.launch(importer.supportedMimeTypes)
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showExternalAppPickerDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    if (showExternalImportPasswordDialog && pendingExternalImportUri != null && selectedExternalImporter != null) {
+        EnterPasswordDialog(
+            title = stringResource(R.string.settings_external_import_password_title),
+            description = stringResource(R.string.settings_external_import_password_desc),
+            onConfirm = { password ->
+                showExternalImportPasswordDialog = false
+                val importer = selectedExternalImporter
+                val uri = pendingExternalImportUri
+                if (importer != null && uri != null) {
+                    executeExternalImport(importer, uri, password)
+                }
+            },
+            onDismiss = {
+                showExternalImportPasswordDialog = false
+                pendingExternalImportUri = null
+                selectedExternalImporter = null
             }
         )
     }
@@ -859,17 +993,19 @@ private fun SetBackupPasswordDialog(
 
 @Composable
 private fun EnterPasswordDialog(
+    title: String = stringResource(R.string.settings_import_password_title),
+    description: String = stringResource(R.string.settings_import_password_desc),
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var password by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_import_password_title)) },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = stringResource(R.string.settings_import_password_desc),
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

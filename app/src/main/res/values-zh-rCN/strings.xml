@@ -189,6 +189,15 @@
     <string name="settings_import_success">备份恢复成功</string>
     <string name="settings_import_failed">备份恢复失败：%1$s</string>
     <string name="settings_import_wrong_password">密码错误或压缩包已损坏</string>
+    <string name="settings_import_other_app">从其他应用导入</string>
+    <string name="settings_import_other_app_desc">追加导入其他记事本应用导出的笔记与附件</string>
+    <string name="settings_import_other_app_picker_title">选择来源应用</string>
+    <string name="settings_external_import_password_title">输入压缩包密码</string>
+    <string name="settings_external_import_password_desc">该压缩包已加密，请输入密码以继续导入。</string>
+    <string name="settings_external_import_success">已从 %3$s 导入 %1$d 条笔记和 %2$d 个附件</string>
+    <string name="settings_external_import_failed">导入失败：%1$s</string>
+    <string name="import_source_notallyx">NotallyX</string>
+    <string name="import_source_notallyx_desc">从 NotallyX 备份 ZIP 导入（笔记、清单、图片、音频）</string>
     <string name="settings_storage_gc">清理未使用附件</string>
     <string name="settings_storage_gc_desc">清理已无引用的去重文件（当前共 %1$d 个文件）</string>
     <string name="settings_storage_gc_done">已清理 %1$d 个未使用文件</string>

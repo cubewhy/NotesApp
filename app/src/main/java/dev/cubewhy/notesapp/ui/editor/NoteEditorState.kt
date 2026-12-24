@@ -246,6 +246,21 @@ class NoteEditorHistory(initial: NoteDetail) {
         }
     }
 
+    fun moveAttachment(fromId: String, toId: String) {
+        if (fromId == toId) return
+        commitAtomic { note ->
+            val list = note.attachments.toMutableList()
+            val fromIndex = list.indexOfFirst { it.id == fromId }
+            val toIndex = list.indexOfFirst { it.id == toId }
+            if (fromIndex < 0 || toIndex < 0) return@commitAtomic note
+            val moved = list.removeAt(fromIndex)
+            list.add(toIndex, moved)
+            note.copy(
+                attachments = list.mapIndexed { idx, item -> item.copy(position = idx) }
+            )
+        }
+    }
+
     fun addReference(reference: NoteReference) {
         commitAtomic { note ->
             if (note.references.any { it.targetNoteId == reference.targetNoteId }) {
@@ -263,6 +278,21 @@ class NoteEditorHistory(initial: NoteDetail) {
                 references = note.references
                     .filterNot { it.id == referenceId }
                     .mapIndexed { idx, item -> item.copy(position = idx) }
+            )
+        }
+    }
+
+    fun moveReference(fromId: String, toId: String) {
+        if (fromId == toId) return
+        commitAtomic { note ->
+            val list = note.references.toMutableList()
+            val fromIndex = list.indexOfFirst { it.id == fromId }
+            val toIndex = list.indexOfFirst { it.id == toId }
+            if (fromIndex < 0 || toIndex < 0) return@commitAtomic note
+            val moved = list.removeAt(fromIndex)
+            list.add(toIndex, moved)
+            note.copy(
+                references = list.mapIndexed { idx, item -> item.copy(position = idx) }
             )
         }
     }

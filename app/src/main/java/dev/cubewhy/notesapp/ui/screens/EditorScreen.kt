@@ -21,6 +21,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,9 +35,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,7 +80,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -173,6 +170,7 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.style.TextOverflow
 import dev.cubewhy.notesapp.data.NoteReference
 import dev.cubewhy.notesapp.data.NoteSummary
@@ -904,117 +902,298 @@ fun EditorScreen(
                             images = imageAttachments,
                             resolveFile = attachmentStore::fileFor,
                             onOpenImage = { viewingImage = it },
-                            onRemoveImage = { history.removeAttachment(it.id) }
-                        )
+                            onRemoveImage = { history.removeAttachment(it.id) },
+                        ) { fromId, toId -> history.moveAttachment(fromId, toId) }
                     }
 
                     if (audioAttachments.isNotEmpty()) {
+                        val audioHaptics = LocalHapticFeedback.current
+                        val audioView = LocalView.current
+                        val audioItemHeights = remember { mutableStateMapOf<String, Int>() }
+                        val latestAudioItems by rememberUpdatedState(audioAttachments)
+                        var draggingAudioId by remember { mutableStateOf<String?>(null) }
+                        var audioDragOffsetY by remember { mutableFloatStateOf(0f) }
+
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             audioAttachments.forEach { attachment ->
-                                val file = attachmentStore.fileFor(attachment)
-                                AudioPlayerCard(
-                                    attachment = attachment,
-                                    playbackState = playbackState,
-                                    onTogglePlay = {
-                                        audioPlayback.togglePlay(
-                                            key = attachment.id,
-                                            filePath = file.absolutePath,
-                                            title = attachment.displayName,
-                                            knownDurationMs = attachment.durationMs
-                                        )
-                                    },
-                                    onSeekTo = { audioPlayback.seekTo(it) },
-                                    onRename = { newName ->
-                                        history.renameAttachment(attachment.id, newName)
-                                    },
-                                    onRemove = {
-                                        if (playbackState.activeKey == attachment.id) {
-                                            audioPlayback.stop()
+                                key(attachment.id) {
+                                    val file = attachmentStore.fileFor(attachment)
+                                    val isDraggingAudio = draggingAudioId == attachment.id
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .zIndex(if (isDraggingAudio) 1f else 0f)
+                                            .onSizeChanged { size -> audioItemHeights[attachment.id] = size.height }
+                                            .graphicsLayer {
+                                                if (isDraggingAudio) {
+                                                    translationY = audioDragOffsetY
+                                                    scaleX = 1.02f
+                                                    scaleY = 1.02f
+                                                    shadowElevation = 8f
+                                                }
+                                            }
+                                    ) {
+                                        if (audioAttachments.size > 1) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DragIndicator,
+                                                contentDescription = stringResource(R.string.editor_move_up),
+                                                tint = if (isDraggingAudio) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .pointerInput(attachment.id) {
+                                                        detectVerticalDragGestures(
+                                                            onDragStart = {
+                                                                draggingAudioId = attachment.id
+                                                                audioDragOffsetY = 0f
+                                                                audioHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            },
+                                                            onDragEnd = {
+                                                                draggingAudioId = null
+                                                                audioDragOffsetY = 0f
+                                                            },
+                                                            onDragCancel = {
+                                                                draggingAudioId = null
+                                                                audioDragOffsetY = 0f
+                                                            },
+                                                            onVerticalDrag = { change, dragAmount ->
+                                                                change.consume()
+                                                                audioDragOffsetY += dragAmount
+                                                                val currentList = latestAudioItems
+                                                                var currentIndex = currentList.indexOfFirst { it.id == attachment.id }
+                                                                if (currentIndex < 0) return@detectVerticalDragGestures
+
+                                                                val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                                } else {
+                                                                    HapticFeedbackConstants.CLOCK_TICK
+                                                                }
+
+                                                                while (currentIndex < currentList.lastIndex) {
+                                                                    val nextItem = currentList[currentIndex + 1]
+                                                                    val nextHeight = (audioItemHeights[nextItem.id] ?: 0).toFloat()
+                                                                    if (nextHeight <= 0f || audioDragOffsetY <= nextHeight / 2f) break
+                                                                    history.moveAttachment(attachment.id, nextItem.id)
+                                                                    audioDragOffsetY -= nextHeight
+                                                                    currentIndex++
+                                                                    audioView.performHapticFeedback(tickConstant)
+                                                                }
+
+                                                                while (currentIndex > 0) {
+                                                                    val prevItem = currentList[currentIndex - 1]
+                                                                    val prevHeight = (audioItemHeights[prevItem.id] ?: 0).toFloat()
+                                                                    if (prevHeight <= 0f || audioDragOffsetY >= -prevHeight / 2f) break
+                                                                    history.moveAttachment(attachment.id, prevItem.id)
+                                                                    audioDragOffsetY += prevHeight
+                                                                    currentIndex--
+                                                                    audioView.performHapticFeedback(tickConstant)
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                    .padding(4.dp)
+                                            )
                                         }
-                                        history.removeAttachment(attachment.id)
+                                        AudioPlayerCard(
+                                            attachment = attachment,
+                                            playbackState = playbackState,
+                                            onTogglePlay = {
+                                                audioPlayback.togglePlay(
+                                                    key = attachment.id,
+                                                    filePath = file.absolutePath,
+                                                    title = attachment.displayName,
+                                                    knownDurationMs = attachment.durationMs
+                                                )
+                                            },
+                                            onSeekTo = { audioPlayback.seekTo(it) },
+                                            onRename = { newName ->
+                                                history.renameAttachment(attachment.id, newName)
+                                            },
+                                            onRemove = {
+                                                if (playbackState.activeKey == attachment.id) {
+                                                    audioPlayback.stop()
+                                                }
+                                                history.removeAttachment(attachment.id)
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }
 
                     if (note.references.isNotEmpty()) {
+                        val refHaptics = LocalHapticFeedback.current
+                        val refView = LocalView.current
+                        val refItemHeights = remember { mutableStateMapOf<String, Int>() }
+                        val latestRefs by rememberUpdatedState(note.references)
+                        var draggingRefId by remember { mutableStateOf<String?>(null) }
+                        var refDragOffsetY by remember { mutableFloatStateOf(0f) }
+
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             note.references.forEach { ref ->
-                                val isMissing = ref.isTargetMissing
-                                val isInTrash = ref.isTargetInTrash
-                                val titleText = when {
-                                    isMissing -> stringResource(R.string.editor_ref_missing)
-                                    ref.targetTitle.isNotBlank() -> ref.targetTitle
-                                    else -> null
-                                }
-                                val subtitleText = when {
-                                    isMissing -> null
-                                    isInTrash && ref.targetPreview.isNotBlank() ->
-                                        "${stringResource(R.string.editor_ref_in_trash)} · ${ref.targetPreview}"
-                                    isInTrash -> stringResource(R.string.editor_ref_in_trash)
-                                    ref.targetPreview.isNotBlank() -> ref.targetPreview
-                                    else -> null
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (isMissing) {
-                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable { openReferencedNote(ref) }
-                                ) {
+                                key(ref.id) {
+                                    val isMissing = ref.isTargetMissing
+                                    val isInTrash = ref.isTargetInTrash
+                                    val isDraggingRef = draggingRefId == ref.id
+                                    val titleText = when {
+                                        isMissing -> stringResource(R.string.editor_ref_missing)
+                                        ref.targetTitle.isNotBlank() -> ref.targetTitle
+                                        else -> null
+                                    }
+                                    val subtitleText = when {
+                                        isMissing -> null
+                                        isInTrash && ref.targetPreview.isNotBlank() ->
+                                            "${stringResource(R.string.editor_ref_in_trash)} · ${ref.targetPreview}"
+                                        isInTrash -> stringResource(R.string.editor_ref_in_trash)
+                                        ref.targetPreview.isNotBlank() -> ref.targetPreview
+                                        else -> null
+                                    }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                            .zIndex(if (isDraggingRef) 1f else 0f)
+                                            .onSizeChanged { size -> refItemHeights[ref.id] = size.height }
+                                            .graphicsLayer {
+                                                if (isDraggingRef) {
+                                                    translationY = refDragOffsetY
+                                                    scaleX = 1.02f
+                                                    scaleY = 1.02f
+                                                    shadowElevation = 8f
+                                                }
+                                            }
                                     ) {
-                                        Icon(
-                                            imageVector = if (isMissing) Icons.Outlined.Link else Icons.Outlined.Description,
-                                            contentDescription = null,
-                                            tint = if (isMissing) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.primary
-                                            },
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            if (titleText != null) {
-                                                Text(
-                                                    text = titleText,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = if (isMissing) {
-                                                        MaterialTheme.colorScheme.onErrorContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface
-                                                    },
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            if (subtitleText != null) {
-                                                Text(
-                                                    text = subtitleText,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = previewMaxLines,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                        IconButton(onClick = { history.removeReference(ref.id) }) {
+                                        if (note.references.size > 1) {
                                             Icon(
-                                                imageVector = Icons.Outlined.Close,
-                                                contentDescription = stringResource(R.string.editor_ref_remove),
-                                                modifier = Modifier.size(18.dp)
+                                                imageVector = Icons.Rounded.DragIndicator,
+                                                contentDescription = stringResource(R.string.editor_move_up),
+                                                tint = if (isDraggingRef) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .pointerInput(ref.id) {
+                                                        detectVerticalDragGestures(
+                                                            onDragStart = {
+                                                                draggingRefId = ref.id
+                                                                refDragOffsetY = 0f
+                                                                refHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            },
+                                                            onDragEnd = {
+                                                                draggingRefId = null
+                                                                refDragOffsetY = 0f
+                                                            },
+                                                            onDragCancel = {
+                                                                draggingRefId = null
+                                                                refDragOffsetY = 0f
+                                                            },
+                                                            onVerticalDrag = { change, dragAmount ->
+                                                                change.consume()
+                                                                refDragOffsetY += dragAmount
+                                                                val currentList = latestRefs
+                                                                var currentIndex = currentList.indexOfFirst { it.id == ref.id }
+                                                                if (currentIndex < 0) return@detectVerticalDragGestures
+
+                                                                val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                                } else {
+                                                                    HapticFeedbackConstants.CLOCK_TICK
+                                                                }
+
+                                                                while (currentIndex < currentList.lastIndex) {
+                                                                    val nextItem = currentList[currentIndex + 1]
+                                                                    val nextHeight = (refItemHeights[nextItem.id] ?: 0).toFloat()
+                                                                    if (nextHeight <= 0f || refDragOffsetY <= nextHeight / 2f) break
+                                                                    history.moveReference(ref.id, nextItem.id)
+                                                                    refDragOffsetY -= nextHeight
+                                                                    currentIndex++
+                                                                    refView.performHapticFeedback(tickConstant)
+                                                                }
+
+                                                                while (currentIndex > 0) {
+                                                                    val prevItem = currentList[currentIndex - 1]
+                                                                    val prevHeight = (refItemHeights[prevItem.id] ?: 0).toFloat()
+                                                                    if (prevHeight <= 0f || refDragOffsetY >= -prevHeight / 2f) break
+                                                                    history.moveReference(ref.id, prevItem.id)
+                                                                    refDragOffsetY += prevHeight
+                                                                    currentIndex--
+                                                                    refView.performHapticFeedback(tickConstant)
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                    .padding(4.dp)
                                             )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isMissing) {
+                                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { openReferencedNote(ref) }
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isMissing) Icons.Outlined.Link else Icons.Outlined.Description,
+                                                    contentDescription = null,
+                                                    tint = if (isMissing) {
+                                                        MaterialTheme.colorScheme.error
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primary
+                                                    },
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Spacer(Modifier.width(10.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    if (titleText != null) {
+                                                        Text(
+                                                            text = titleText,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = if (isMissing) {
+                                                                MaterialTheme.colorScheme.onErrorContainer
+                                                            } else {
+                                                                MaterialTheme.colorScheme.onSurface
+                                                            },
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    if (subtitleText != null) {
+                                                        Text(
+                                                            text = subtitleText,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = previewMaxLines,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                                IconButton(onClick = { history.removeReference(ref.id) }) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Close,
+                                                        contentDescription = stringResource(R.string.editor_ref_remove),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1776,9 +1955,19 @@ private fun ImageAttachmentsGrid(
     images: List<NoteAttachment>,
     resolveFile: (NoteAttachment) -> File,
     onOpenImage: (NoteAttachment) -> Unit,
-    onRemoveImage: (NoteAttachment) -> Unit
+    onRemoveImage: (NoteAttachment) -> Unit,
+    onMoveImage: (fromId: String, toId: String) -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
+    val latestImages by rememberUpdatedState(images)
+    val latestOnMoveImage by rememberUpdatedState(onMoveImage)
+    val itemBounds = remember { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var dragStartCenter by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val rows = remember(images) { images.chunked(2) }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { pair ->
             Row(
@@ -1786,38 +1975,104 @@ private fun ImageAttachmentsGrid(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 pair.forEach { attachment ->
-                    val file = remember(attachment) { resolveFile(attachment) }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(if (pair.size == 1) 1.6f else 1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onOpenImage(attachment) }
-                    ) {
-                        AsyncImage(
-                            model = file,
-                            contentDescription = attachment.displayName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.55f),
+                    key(attachment.id) {
+                        val file = remember(attachment) { resolveFile(attachment) }
+                        val isDragging = draggingId == attachment.id
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(28.dp)
-                        ) {
-                            IconButton(
-                                onClick = { onRemoveImage(attachment) },
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = stringResource(R.string.editor_remove_block),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                .weight(1f)
+                                .aspectRatio(if (pair.size == 1) 1.6f else 1f)
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .onGloballyPositioned { coords ->
+                                    itemBounds[attachment.id] = androidx.compose.ui.geometry.Rect(
+                                        offset = coords.positionInRoot(),
+                                        size = androidx.compose.ui.geometry.Size(
+                                            coords.size.width.toFloat(),
+                                            coords.size.height.toFloat()
+                                        )
+                                    )
+                                }
+                                .graphicsLayer {
+                                    if (isDragging) {
+                                        translationX = dragOffset.x
+                                        translationY = dragOffset.y
+                                        scaleX = 1.04f
+                                        scaleY = 1.04f
+                                        shadowElevation = 10f
+                                    }
+                                }
+                                .clip(RoundedCornerShape(14.dp))
+                                .then(
+                                    if (images.size > 1) {
+                                        Modifier.pointerInput(attachment.id) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    draggingId = attachment.id
+                                                    dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                                                    dragStartCenter = itemBounds[attachment.id]?.center
+                                                        ?: androidx.compose.ui.geometry.Offset.Zero
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onDragEnd = {
+                                                    draggingId = null
+                                                    dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                                                },
+                                                onDragCancel = {
+                                                    draggingId = null
+                                                    dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    dragOffset += dragAmount
+                                                    val pointerCenter = dragStartCenter + dragOffset
+                                                    val target = latestImages.firstOrNull { candidate ->
+                                                        candidate.id != attachment.id &&
+                                                            itemBounds[candidate.id]?.contains(pointerCenter) == true
+                                                    } ?: return@detectDragGesturesAfterLongPress
+                                                    val targetCenter = itemBounds[target.id]?.center ?: return@detectDragGesturesAfterLongPress
+                                                    latestOnMoveImage(attachment.id, target.id)
+                                                    dragOffset = pointerCenter - targetCenter
+                                                    dragStartCenter = targetCenter
+                                                    val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                        HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                    } else {
+                                                        HapticFeedbackConstants.CLOCK_TICK
+                                                    }
+                                                    view.performHapticFeedback(tickConstant)
+                                                }
+                                            )
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
                                 )
+                                .clickable { onOpenImage(attachment) }
+                        ) {
+                            AsyncImage(
+                                model = file,
+                                contentDescription = attachment.displayName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.55f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(28.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { onRemoveImage(attachment) },
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.editor_remove_block),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }

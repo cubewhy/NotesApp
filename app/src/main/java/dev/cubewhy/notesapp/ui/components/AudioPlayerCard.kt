@@ -271,9 +271,20 @@ fun AudioPlayerCard(
                 }
             }
 
+            val sliderState = remember(isActive, totalDurationMs) {
+                androidx.compose.material3.SliderState(
+                    value = sliderValue,
+                    steps = 0,
+                    trackRange = 0f..1f
+                )
+            }
+            if (!isScrubbing && sliderState.value != sliderValue) {
+                sliderState.value = sliderValue
+            }
             Slider(
-                value = sliderValue,
+                state = sliderState,
                 onValueChange = { value ->
+                    sliderState.value = value
                     if (isActive && totalDurationMs > 0L) {
                         val targetSecond = (value * totalDurationMs).toLong() / 1000L
                         if (!isScrubbing || lastHapticSecond != targetSecond) {

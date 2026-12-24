@@ -380,7 +380,6 @@ fun SettingsScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
-                headlineContent = { Text(stringResource(R.string.settings_view_mode)) },
                 trailingContent = {
                     val modes = listOf(
                         ViewMode.LIST to R.string.settings_view_list,
@@ -398,7 +397,9 @@ fun SettingsScreen(
                         }
                     }
                 }
-            )
+            ) {
+                Text(stringResource(R.string.settings_view_mode))
+            }
 
             SwitchSettingRow(
                 icon = Icons.Outlined.Contrast,
@@ -701,7 +702,6 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     externalImportManager.importers.forEach { importer ->
                         ListItem(
-                            headlineContent = { Text(stringResource(importer.displayNameRes)) },
                             supportingContent = { Text(stringResource(importer.descriptionRes)) },
                             modifier = Modifier.clickable {
                                 showExternalAppPickerDialog = false
@@ -709,7 +709,9 @@ fun SettingsScreen(
                                 onSuppressNextLock()
                                 externalImportLauncher.launch(importer.supportedMimeTypes)
                             }
-                        )
+                        ) {
+                            Text(stringResource(importer.displayNameRes))
+                        }
                     }
                 }
             },
@@ -863,9 +865,20 @@ private fun SliderSettingRow(
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        Slider(
+        val sliderState = remember(min, max) {
+            androidx.compose.material3.SliderState(
                 value = value.toFloat(),
+                steps = (max - min - 1).coerceAtLeast(0),
+                trackRange = min.toFloat()..max.toFloat()
+            )
+        }
+        if (sliderState.value != value.toFloat()) {
+            sliderState.value = value.toFloat()
+        }
+        Slider(
+                state = sliderState,
                 onValueChange = { raw ->
+                    sliderState.value = raw
                     showPreview = true
                     val snapped = raw.roundToInt().coerceIn(min, max)
                     if (snapped != value) {
@@ -878,8 +891,6 @@ private fun SliderSettingRow(
                         onValueChange(snapped)
                     }
                 },
-                valueRange = min.toFloat()..max.toFloat(),
-                steps = (max - min - 1).coerceAtLeast(0),
                 interactionSource = interactionSource,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -930,7 +941,6 @@ private fun SwitchSettingRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
-        headlineContent = { Text(title) },
         supportingContent = if (!subtitle.isNullOrBlank()) {
             { Text(subtitle) }
         } else null,
@@ -938,7 +948,9 @@ private fun SwitchSettingRow(
             Switch(checked = checked, onCheckedChange = onCheckedChange)
         },
         modifier = Modifier.clickable { onCheckedChange(!checked) }
-    )
+    ) {
+        Text(title)
+    }
 }
 
 @Composable
@@ -956,12 +968,13 @@ private fun ActionSettingRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },
-        headlineContent = { Text(title) },
         supportingContent = if (!subtitle.isNullOrBlank()) {
             { Text(subtitle) }
         } else null,
         modifier = Modifier.clickable(onClick = onClick)
-    )
+    ) {
+        Text(title)
+    }
 }
 
 @Composable

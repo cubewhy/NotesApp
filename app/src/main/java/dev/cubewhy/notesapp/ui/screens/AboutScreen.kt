@@ -116,7 +116,6 @@ fun AboutScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     },
-                    headlineContent = { Text(stringResource(R.string.about_github)) },
                     supportingContent = { Text(AppInfo.GITHUB_URL) },
                     trailingContent = {
                         Icon(
@@ -131,7 +130,9 @@ fun AboutScreen(
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AppInfo.GITHUB_URL)))
                         }
                     }
-                )
+                ) {
+                    Text(stringResource(R.string.about_github))
+                }
             }
 
             Spacer(Modifier.weight(1f))

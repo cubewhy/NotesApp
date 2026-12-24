@@ -337,10 +337,19 @@ class AudioPlaybackService : Service() {
             .setContentIntent(openAppIntent)
             .setOngoing(isPlaying)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(toggleIcon, toggleLabel, toggleIntent).build())
             .addAction(
                 Notification.Action.Builder(
-                    android.R.drawable.ic_menu_close_clear_cancel,
+                    android.graphics.drawable.Icon.createWithResource(this, toggleIcon),
+                    toggleLabel,
+                    toggleIntent
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        this,
+                        android.R.drawable.ic_menu_close_clear_cancel
+                    ),
                     getString(R.string.audio_stop),
                     stopIntent
                 ).build()

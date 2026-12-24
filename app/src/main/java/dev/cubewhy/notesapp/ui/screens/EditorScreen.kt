@@ -988,7 +988,9 @@ fun EditorScreen(
         if (showInsertSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showInsertSheet = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                sheetState = androidx.compose.material3.rememberBottomSheetState(
+                    initialValue = androidx.compose.material3.SheetValue.Hidden
+                )
             ) {
                 SheetActionRow(
                     icon = Icons.Outlined.Image,
@@ -1042,7 +1044,9 @@ fun EditorScreen(
         if (showMenuSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showMenuSheet = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                sheetState = androidx.compose.material3.rememberBottomSheetState(
+                    initialValue = androidx.compose.material3.SheetValue.Hidden
+                )
             ) {
                 SheetActionRow(
                     icon = if (note.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
@@ -1658,13 +1662,12 @@ private fun SheetActionRow(
         leadingContent = {
             Icon(imageVector = icon, contentDescription = null, tint = tint)
         },
-        headlineContent = {
-            Text(
-                text = label,
-                color = tint,
-                fontWeight = FontWeight.Medium
-            )
-        },
         modifier = clickModifier
-    )
+    ) {
+        Text(
+            text = label,
+            color = tint,
+            fontWeight = FontWeight.Medium
+        )
+    }
 }

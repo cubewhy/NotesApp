@@ -11,6 +11,7 @@ Material Design Notes App
 - Insert images and audio in your notes!
 - Days counter
 - TODO List
+- Launcher Widgets
 
 ## Download
 

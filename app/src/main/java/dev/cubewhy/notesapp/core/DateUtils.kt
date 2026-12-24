@@ -86,8 +86,7 @@ object DateUtils {
     }
 
     fun formatShortDate(millis: Long, locale: Locale = Locale.getDefault()): String {
-        val pattern = if (locale.language == "zh") "yyyy年M月d日" else "MMM d, yyyy"
-        return SimpleDateFormat(pattern, locale).format(Date(millis))
+        return DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(millis))
     }
 
     fun formatTime(hour: Int, minute: Int): String =

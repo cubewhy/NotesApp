@@ -121,10 +121,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
@@ -205,6 +207,23 @@ fun EditorScreen(
     val history = remember(initialNote.id) { NoteEditorHistory(initialNote) }
     val uiState by history.state.collectAsState()
     val note = uiState.note
+    var bodyFieldValue by remember(initialNote.id) {
+        mutableStateOf(
+            TextFieldValue(
+                text = note.body,
+                selection = TextRange(note.body.length)
+            )
+        )
+    }
+    LaunchedEffect(note.body) {
+        if (bodyFieldValue.text != note.body) {
+            val clamped = bodyFieldValue.selection.end.coerceIn(0, note.body.length)
+            bodyFieldValue = TextFieldValue(
+                text = note.body,
+                selection = TextRange(clamped)
+            )
+        }
+    }
     val playbackState by audioPlayback.state.collectAsState()
 
     var showInsertSheet by remember { mutableStateOf(false) }
@@ -582,11 +601,24 @@ fun EditorScreen(
                 ) {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val viewportMinHeight = maxHeight
+                        val enterBodyInputMode: () -> Unit = {
+                            bodyFieldValue = bodyFieldValue.copy(
+                                selection = TextRange(bodyFieldValue.text.length),
+                                composition = null
+                            )
+                            runCatching { bodyFocusRequester.requestFocus() }
+                            exitKeyboardController?.show()
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .verticalScroll(scrollState)
                                 .heightIn(min = viewportMinHeight)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = enterBodyInputMode
+                                )
                                 .padding(horizontal = 18.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -816,15 +848,19 @@ fun EditorScreen(
                             .heightIn(min = 260.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                bodyFocusRequester.requestFocus()
-                            }
+                                indication = null,
+                                onClick = enterBodyInputMode
+                            )
                             .padding(bottom = 32.dp)
                     ) {
                         PlainField(
-                            value = note.body,
-                            onValueChange = { history.updateBody(it) },
+                            value = bodyFieldValue,
+                            onValueChange = { next ->
+                                bodyFieldValue = next
+                                if (next.text != note.body) {
+                                    history.updateBody(next.text)
+                                }
+                            },
                             placeholder = stringResource(R.string.editor_body_hint),
                             textStyle = editorBodyStyle,
                             visualTransformation = highlightTransformation(FIELD_BODY),
@@ -1254,6 +1290,35 @@ private fun PlainField(
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = textStyle,
+            visualTransformation = visualTransformation,
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            singleLine = singleLine,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun PlainField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    textStyle: TextStyle,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    singleLine: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        if (value.text.isEmpty()) {
             Text(
                 text = placeholder,
                 style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))

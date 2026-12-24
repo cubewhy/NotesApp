@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,6 +75,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -149,6 +152,23 @@ fun HomeScreen(
         }
     }
 
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+    var isSearchFocused by remember { mutableStateOf(false) }
+
+    BackHandler(
+        enabled = (searchQuery.isNotEmpty() || isSearchFocused) &&
+            !isImeVisible &&
+            !isSelectionMode &&
+            !fabMenuExpanded
+    ) {
+        if (searchQuery.isNotEmpty()) {
+            onSearchQueryChange("")
+        }
+        focusManager.clearFocus()
+    }
+
     BackHandler(enabled = fabMenuExpanded) {
         fabMenuExpanded = false
     }
@@ -165,6 +185,7 @@ fun HomeScreen(
                 isSelectionMode = isSelectionMode,
                 selectedCount = selectedIds.size,
                 allSelectedPinned = allSelectedPinned,
+                onSearchFocusChange = { isSearchFocused = it },
                 onQueryChange = onSearchQueryChange,
                 onToggleDaysOnly = onToggleDaysOnlyFilter,
                 onOpenDrawer = onOpenDrawer,
@@ -498,6 +519,7 @@ private fun HomeHeader(
     isSelectionMode: Boolean,
     selectedCount: Int,
     allSelectedPinned: Boolean,
+    onSearchFocusChange: (Boolean) -> Unit,
     onQueryChange: (String) -> Unit,
     onToggleDaysOnly: () -> Unit,
     onOpenDrawer: () -> Unit,
@@ -628,6 +650,7 @@ private fun HomeHeader(
                             modifier = Modifier
                                 .weight(1f)
                                 .focusRequester(searchFocusRequester)
+                                .onFocusChanged { onSearchFocusChange(it.isFocused) }
                         )
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { onQueryChange("") }) {

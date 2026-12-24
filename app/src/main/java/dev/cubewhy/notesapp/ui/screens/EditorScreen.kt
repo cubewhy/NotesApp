@@ -324,7 +324,11 @@ fun EditorScreen(
             val current = history.currentNote
             val dirty = history.isDirty
             attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
-            if (current.isMeaningfullyEmpty() && !isExistingNote) {
+            if (current.isMeaningfullyEmpty()) {
+                if (isExistingNote) {
+                    repository.deletePermanently(listOf(current.id))
+                    onRemindersChanged()
+                }
                 attachmentStore.collectGarbage()
             } else if (dirty) {
                 val savedAt = repository.saveNote(current, runGc = true, touchUpdatedAt = true)
@@ -673,7 +677,7 @@ fun EditorScreen(
                                                 change.consume()
                                                 blockDragOffsetY += dragAmount
                                                 val currentKeys = latestBlockKeys
-                                                var currentIndex = currentKeys.indexOf(blockKey)
+                                                val currentIndex = currentKeys.indexOf(blockKey)
                                                 if (currentIndex < 0) return@detectVerticalDragGestures
 
                                                 val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

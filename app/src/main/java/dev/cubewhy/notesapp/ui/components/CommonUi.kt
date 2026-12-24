@@ -50,8 +50,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -266,13 +269,38 @@ fun NoteSummaryCard(
                 }
 
                 if (hasBody) {
+                    val baseBodyColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    val doneBodyColor = baseBodyColor.copy(alpha = 0.58f)
+                    val annotatedPreview = remember(note.bodyPreview, doneBodyColor) {
+                        buildAnnotatedString {
+                            val lines = note.bodyPreview.split("\n")
+                            lines.forEachIndexed { index, line ->
+                                if (index > 0) append('\n')
+                                if (line.startsWith("☑ ")) {
+                                    append("☑ ")
+                                    val start = length
+                                    append(line.removePrefix("☑ "))
+                                    addStyle(
+                                        style = SpanStyle(
+                                            color = doneBodyColor,
+                                            textDecoration = TextDecoration.LineThrough
+                                        ),
+                                        start = start,
+                                        end = length
+                                    )
+                                } else {
+                                    append(line)
+                                }
+                            }
+                        }
+                    }
                     Text(
-                        text = note.bodyPreview,
+                        text = annotatedPreview,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = bodyFontSp,
                             lineHeight = bodyLineHeightSp
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = baseBodyColor,
                         maxLines = previewMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier

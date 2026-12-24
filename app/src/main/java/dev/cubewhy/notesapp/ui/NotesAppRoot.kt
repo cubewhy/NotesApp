@@ -207,7 +207,12 @@ fun NotesAppRoot(
         val targetId = pendingOpenNoteId ?: return@LaunchedEffect
         val detail = container.repository.getNoteDetail(targetId)
         if (detail != null && detail.deletedAt == null) {
-            navigateTo(AppRoute.Editor(detail, isExisting = true))
+            val top = backStack.lastOrNull()
+            if (top is AppRoute.Editor && top.note.id == detail.id) {
+                backStack[backStack.lastIndex] = top.copy(note = detail, isExisting = true)
+            } else {
+                navigateTo(AppRoute.Editor(detail, isExisting = true))
+            }
         }
         onPendingNoteHandled()
     }

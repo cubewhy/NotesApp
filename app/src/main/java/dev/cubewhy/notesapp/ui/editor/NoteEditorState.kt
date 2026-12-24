@@ -331,6 +331,25 @@ class NoteEditorHistory(initial: NoteDetail) {
         emit()
     }
 
+    fun syncExternalTodoStates(latestTodoItems: List<TodoItem>, updatedAt: Long) {
+        if (dirty) return
+        val latestById = latestTodoItems.associateBy { it.id }
+        var changed = false
+        val synced = current.todoItems.map { item ->
+            val remote = latestById[item.id]
+            if (remote != null && remote.isDone != item.isDone) {
+                changed = true
+                item.copy(isDone = remote.isDone)
+            } else {
+                item
+            }
+        }
+        if (changed) {
+            current = current.copy(todoItems = synced, updatedAt = updatedAt)
+            emit()
+        }
+    }
+
     private fun applyTextChange(field: TextEditField, transform: (NoteDetail) -> NoteDetail) {
         val now = System.currentTimeMillis()
         val shouldCoalesce = lastTextEditField == field &&

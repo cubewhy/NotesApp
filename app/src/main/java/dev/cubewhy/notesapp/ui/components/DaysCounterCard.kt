@@ -12,8 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Schedule
@@ -41,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -112,10 +110,8 @@ fun DaysBadge(
 @Composable
 fun EditableDaysCard(
     entry: DaysEntry,
-    canMoveUp: Boolean = false,
-    canMoveDown: Boolean = false,
-    onMoveUp: (() -> Unit)? = null,
-    onMoveDown: (() -> Unit)? = null,
+    dragHandleModifier: Modifier? = null,
+    isDragging: Boolean = false,
     labelVisualTransformation: VisualTransformation = VisualTransformation.None,
     onChange: (DaysEntry) -> Unit,
     onRemove: () -> Unit,
@@ -149,6 +145,19 @@ fun EditableDaysCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                if (dragHandleModifier != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.DragIndicator,
+                        contentDescription = stringResource(R.string.editor_move_up),
+                        tint = if (isDragging) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = dragHandleModifier
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = accent.copy(alpha = 0.14f)
@@ -170,30 +179,6 @@ fun EditableDaysCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (onMoveUp != null || onMoveDown != null) {
-                    IconButton(
-                        onClick = { onMoveUp?.invoke() },
-                        enabled = canMoveUp,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.editor_move_up),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onMoveDown?.invoke() },
-                        enabled = canMoveDown,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.editor_move_down),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
                 IconButton(
                     onClick = onRemove,
                     modifier = Modifier.size(32.dp)

@@ -573,45 +573,147 @@ fun EditorScreen(
                     }
 
                     val canReorderBlocks = orderedBlockKeys.size > 1
-                    orderedBlockKeys.forEachIndexed { blockIndex, blockKey ->
-                        if (blockKey == EditorBlockKeys.TODO_LIST && note.todoItems.isNotEmpty()) {
-                            TodoSection(
-                                items = note.todoItems,
-                                canMoveBlockUp = canReorderBlocks && blockIndex > 0,
-                                canMoveBlockDown = canReorderBlocks && blockIndex < orderedBlockKeys.lastIndex,
-                                showBlockReorderControls = canReorderBlocks,
-                                onMoveBlockUp = { history.moveBlock(blockIndex, blockIndex - 1) },
-                                onMoveBlockDown = { history.moveBlock(blockIndex, blockIndex + 1) },
-                                itemVisualTransformation = { itemId ->
-                                    highlightTransformation("$FIELD_TODO_PREFIX$itemId")
-                                },
-                                fontSizeSp = editorFontSizeSp,
-                                onToggle = { history.toggleTodoItem(it) },
-                                onTextChange = { id, text -> history.updateTodoText(id, text) },
-                                onMoveItem = { fromIdx, toIdx -> history.moveTodoItem(fromIdx, toIdx) },
-                                onRemove = { history.removeTodoItem(it) },
-                                onAddItem = { history.addTodoItem("") }
+                    val blockHaptics = LocalHapticFeedback.current
+                    val blockView = LocalView.current
+                    val blockHeights = remember { mutableStateMapOf<String, Int>() }
+                    val latestBlockKeys by rememberUpdatedState(orderedBlockKeys)
+                    val blockScope = rememberCoroutineScope()
+                    var draggingBlockKey by remember { mutableStateOf<String?>(null) }
+                    var settlingBlockKey by remember { mutableStateOf<String?>(null) }
+                    var blockDragOffsetY by remember { mutableFloatStateOf(0f) }
+                    val blockSettleOffset = remember { Animatable(0f) }
+
+                    fun finishBlockDrag() {
+                        val activeKey = draggingBlockKey ?: return
+                        val startOffset = blockDragOffsetY
+                        settlingBlockKey = activeKey
+                        draggingBlockKey = null
+                        blockDragOffsetY = 0f
+                        blockScope.launch {
+                            blockSettleOffset.snapTo(startOffset)
+                            blockSettleOffset.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f)
                             )
-                        } else {
-                            val entry = daysByKey[blockKey]
-                            if (entry != null) {
-                                EditableDaysCard(
-                                    entry = entry,
-                                    canMoveUp = canReorderBlocks && blockIndex > 0,
-                                    canMoveDown = canReorderBlocks && blockIndex < orderedBlockKeys.lastIndex,
-                                    onMoveUp = if (canReorderBlocks) {
-                                        { history.moveBlock(blockIndex, blockIndex - 1) }
-                                    } else null,
-                                    onMoveDown = if (canReorderBlocks) {
-                                        { history.moveBlock(blockIndex, blockIndex + 1) }
-                                    } else null,
-                                    labelVisualTransformation = highlightTransformation("$FIELD_DAYS_PREFIX${entry.id}"),
-                                    onChange = { updated ->
-                                        ensureNotificationPermissionIfNeeded(updated)
-                                        history.updateDaysEntry(updated)
+                            if (settlingBlockKey == activeKey) {
+                                settlingBlockKey = null
+                            }
+                        }
+                    }
+
+                    orderedBlockKeys.forEach { blockKey ->
+                        key(blockKey) {
+                            val isDraggingBlock = draggingBlockKey == blockKey
+                            val isSettlingBlock = settlingBlockKey == blockKey
+                            val blockScale by animateFloatAsState(
+                                targetValue = if (isDraggingBlock) 1.02f else 1f,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+                                label = "blockDragScale"
+                            )
+                            val blockElevation by animateFloatAsState(
+                                targetValue = if (isDraggingBlock) 8f else 0f,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+                                label = "blockDragElevation"
+                            )
+                            val dragHandleMod = if (canReorderBlocks) {
+                                Modifier
+                                    .size(30.dp)
+                                    .pointerInput(blockKey) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = {
+                                                settlingBlockKey = null
+                                                draggingBlockKey = blockKey
+                                                blockDragOffsetY = 0f
+                                                blockHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragEnd = { finishBlockDrag() },
+                                            onDragCancel = { finishBlockDrag() },
+                                            onVerticalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                blockDragOffsetY += dragAmount
+                                                val currentKeys = latestBlockKeys
+                                                var currentIndex = currentKeys.indexOf(blockKey)
+                                                if (currentIndex < 0) return@detectVerticalDragGestures
+
+                                                val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                } else {
+                                                    HapticFeedbackConstants.CLOCK_TICK
+                                                }
+
+                                                if (dragAmount > 0f && currentIndex < currentKeys.lastIndex) {
+                                                    val nextKey = currentKeys[currentIndex + 1]
+                                                    val nextHeight = (blockHeights[nextKey] ?: 0).toFloat()
+                                                    if (nextHeight > 0f && blockDragOffsetY > nextHeight * 0.55f) {
+                                                        history.moveBlock(currentIndex, currentIndex + 1)
+                                                        blockDragOffsetY -= nextHeight
+                                                        blockView.performHapticFeedback(tickConstant)
+                                                    }
+                                                } else if (dragAmount < 0f && currentIndex > 0) {
+                                                    val prevKey = currentKeys[currentIndex - 1]
+                                                    val prevHeight = (blockHeights[prevKey] ?: 0).toFloat()
+                                                    if (prevHeight > 0f && blockDragOffsetY < -prevHeight * 0.55f) {
+                                                        history.moveBlock(currentIndex, currentIndex - 1)
+                                                        blockDragOffsetY += prevHeight
+                                                        blockView.performHapticFeedback(tickConstant)
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .padding(5.dp)
+                            } else {
+                                null
+                            }
+
+                            val blockWrapperModifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDraggingBlock || isSettlingBlock) 1f else 0f)
+                                .onSizeChanged { size -> blockHeights[blockKey] = size.height }
+                                .graphicsLayer {
+                                    translationY = when {
+                                        isDraggingBlock -> blockDragOffsetY
+                                        isSettlingBlock -> blockSettleOffset.value
+                                        else -> 0f
+                                    }
+                                    scaleX = blockScale
+                                    scaleY = blockScale
+                                    shadowElevation = blockElevation
+                                }
+
+                            if (blockKey == EditorBlockKeys.TODO_LIST && note.todoItems.isNotEmpty()) {
+                                TodoSection(
+                                    items = note.todoItems,
+                                    showBlockReorderControls = canReorderBlocks,
+                                    blockDragHandleModifier = dragHandleMod,
+                                    isBlockDragging = isDraggingBlock,
+                                    itemVisualTransformation = { itemId ->
+                                        highlightTransformation("$FIELD_TODO_PREFIX$itemId")
                                     },
-                                    onRemove = { history.removeDaysEntry(entry.id) }
+                                    fontSizeSp = editorFontSizeSp,
+                                    onToggle = { history.toggleTodoItem(it) },
+                                    onTextChange = { id, text -> history.updateTodoText(id, text) },
+                                    onMoveItem = { fromIdx, toIdx -> history.moveTodoItem(fromIdx, toIdx) },
+                                    onRemove = { history.removeTodoItem(it) },
+                                    onAddItem = { history.addTodoItem("") },
+                                    modifier = blockWrapperModifier
                                 )
+                            } else {
+                                val entry = daysByKey[blockKey]
+                                if (entry != null) {
+                                    EditableDaysCard(
+                                        entry = entry,
+                                        dragHandleModifier = dragHandleMod,
+                                        isDragging = isDraggingBlock,
+                                        labelVisualTransformation = highlightTransformation("$FIELD_DAYS_PREFIX${entry.id}"),
+                                        onChange = { updated ->
+                                            ensureNotificationPermissionIfNeeded(updated)
+                                            history.updateDaysEntry(updated)
+                                        },
+                                        onRemove = { history.removeDaysEntry(entry.id) },
+                                        modifier = blockWrapperModifier
+                                    )
+                                }
                             }
                         }
                     }
@@ -1103,24 +1205,23 @@ private fun PlainField(
 @Composable
 private fun TodoSection(
     items: List<TodoItem>,
-    canMoveBlockUp: Boolean,
-    canMoveBlockDown: Boolean,
     showBlockReorderControls: Boolean,
-    onMoveBlockUp: () -> Unit,
-    onMoveBlockDown: () -> Unit,
+    blockDragHandleModifier: Modifier? = null,
+    isBlockDragging: Boolean = false,
     itemVisualTransformation: (String) -> VisualTransformation,
     fontSizeSp: Int,
     onToggle: (String) -> Unit,
     onTextChange: (String, String) -> Unit,
     onMoveItem: (Int, Int) -> Unit,
     onRemove: (String) -> Unit,
-    onAddItem: () -> Unit
+    onAddItem: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -1131,36 +1232,26 @@ private fun TodoSection(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 8.dp, end = 2.dp, bottom = 2.dp)
+                        .padding(start = 2.dp, end = 8.dp, bottom = 2.dp)
                 ) {
+                    if (blockDragHandleModifier != null) {
+                        Icon(
+                            imageVector = Icons.Rounded.DragIndicator,
+                            contentDescription = stringResource(R.string.editor_move_up),
+                            tint = if (isBlockDragging) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = blockDragHandleModifier
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.editor_todo_section_title),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(
-                        onClick = onMoveBlockUp,
-                        enabled = canMoveBlockUp,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowUp,
-                            contentDescription = stringResource(R.string.editor_move_up),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onMoveBlockDown,
-                        enabled = canMoveBlockDown,
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.editor_move_down),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
             }
 

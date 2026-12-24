@@ -4,12 +4,14 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -17,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +63,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Checkbox
@@ -82,12 +86,16 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -100,10 +108,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -115,6 +126,7 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -576,8 +588,7 @@ fun EditorScreen(
                                 fontSizeSp = editorFontSizeSp,
                                 onToggle = { history.toggleTodoItem(it) },
                                 onTextChange = { id, text -> history.updateTodoText(id, text) },
-                                onMoveItemUp = { idx -> history.moveTodoItem(idx, idx - 1) },
-                                onMoveItemDown = { idx -> history.moveTodoItem(idx, idx + 1) },
+                                onMoveItem = { fromIdx, toIdx -> history.moveTodoItem(fromIdx, toIdx) },
                                 onRemove = { history.removeTodoItem(it) },
                                 onAddItem = { history.addTodoItem("") }
                             )
@@ -1101,8 +1112,7 @@ private fun TodoSection(
     fontSizeSp: Int,
     onToggle: (String) -> Unit,
     onTextChange: (String, String) -> Unit,
-    onMoveItemUp: (Int) -> Unit,
-    onMoveItemDown: (Int) -> Unit,
+    onMoveItem: (Int, Int) -> Unit,
     onRemove: (String) -> Unit,
     onAddItem: () -> Unit
 ) {
@@ -1154,67 +1164,129 @@ private fun TodoSection(
                 }
             }
 
-            items.forEachIndexed { index, item ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Checkbox(
-                        checked = item.isDone,
-                        onCheckedChange = { onToggle(item.id) }
-                    )
-                    PlainField(
-                        value = item.text,
-                        onValueChange = { onTextChange(item.id, it) },
-                        placeholder = stringResource(R.string.editor_todo_item_hint),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = if (item.isDone) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            fontSize = fontSizeSp.sp,
-                            lineHeight = (fontSizeSp * 1.45f).sp,
-                            textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None
-                        ),
-                        visualTransformation = itemVisualTransformation(item.id),
-                        singleLine = false,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (items.size > 1) {
-                        IconButton(
-                            onClick = { onMoveItemUp(index) },
-                            enabled = index > 0,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowUp,
-                                contentDescription = stringResource(R.string.editor_move_up),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { onMoveItemDown(index) },
-                            enabled = index < items.lastIndex,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.editor_move_down),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = { onRemove(item.id) },
-                        modifier = Modifier.size(30.dp)
+            val haptics = LocalHapticFeedback.current
+            val view = LocalView.current
+            val itemHeights = remember { mutableStateMapOf<String, Int>() }
+            val latestItems by rememberUpdatedState(items)
+            val latestOnMoveItem by rememberUpdatedState(onMoveItem)
+            var draggingId by remember { mutableStateOf<String?>(null) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+            items.forEachIndexed { _, item ->
+                key(item.id) {
+                    val isDragging = draggingId == item.id
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .onSizeChanged { size -> itemHeights[item.id] = size.height }
+                            .graphicsLayer {
+                                if (isDragging) {
+                                    translationY = dragOffsetY
+                                    scaleX = 1.02f
+                                    scaleY = 1.02f
+                                    shadowElevation = 8f
+                                }
+                            }
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.editor_remove_block),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                        if (items.size > 1) {
+                            Icon(
+                                imageVector = Icons.Rounded.DragIndicator,
+                                contentDescription = stringResource(R.string.editor_move_up),
+                                tint = if (isDragging) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .pointerInput(item.id) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = {
+                                                draggingId = item.id
+                                                dragOffsetY = 0f
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragEnd = {
+                                                draggingId = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggingId = null
+                                                dragOffsetY = 0f
+                                            },
+                                            onVerticalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragOffsetY += dragAmount
+                                                val currentList = latestItems
+                                                var currentIndex = currentList.indexOfFirst { it.id == item.id }
+                                                if (currentIndex < 0) return@detectVerticalDragGestures
+
+                                                val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                } else {
+                                                    HapticFeedbackConstants.CLOCK_TICK
+                                                }
+
+                                                while (currentIndex < currentList.lastIndex) {
+                                                    val nextItem = currentList[currentIndex + 1]
+                                                    val nextHeight = (itemHeights[nextItem.id] ?: 0).toFloat()
+                                                    if (nextHeight <= 0f || dragOffsetY <= nextHeight / 2f) break
+                                                    latestOnMoveItem(currentIndex, currentIndex + 1)
+                                                    dragOffsetY -= nextHeight
+                                                    currentIndex++
+                                                    view.performHapticFeedback(tickConstant)
+                                                }
+
+                                                while (currentIndex > 0) {
+                                                    val prevItem = currentList[currentIndex - 1]
+                                                    val prevHeight = (itemHeights[prevItem.id] ?: 0).toFloat()
+                                                    if (prevHeight <= 0f || dragOffsetY >= -prevHeight / 2f) break
+                                                    latestOnMoveItem(currentIndex, currentIndex - 1)
+                                                    dragOffsetY += prevHeight
+                                                    currentIndex--
+                                                    view.performHapticFeedback(tickConstant)
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .padding(4.dp)
+                            )
+                        }
+                        Checkbox(
+                            checked = item.isDone,
+                            onCheckedChange = { onToggle(item.id) }
                         )
+                        PlainField(
+                            value = item.text,
+                            onValueChange = { onTextChange(item.id, it) },
+                            placeholder = stringResource(R.string.editor_todo_item_hint),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = if (item.isDone) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                fontSize = fontSizeSp.sp,
+                                lineHeight = (fontSizeSp * 1.45f).sp,
+                                textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None
+                            ),
+                            visualTransformation = itemVisualTransformation(item.id),
+                            singleLine = false,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { onRemove(item.id) },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.editor_remove_block),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

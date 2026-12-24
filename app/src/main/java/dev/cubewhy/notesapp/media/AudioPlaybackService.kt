@@ -30,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 
 class AudioPlaybackService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -218,12 +219,7 @@ class AudioPlaybackService : Service() {
         }
         val notification = buildNotification(isPlaying = false)
         startForegroundCompat(notification)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_DETACH)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(false)
-        }
+        stopForeground(STOP_FOREGROUND_DETACH)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         manager.notify(NOTIFICATION_ID, notification)
     }
@@ -256,12 +252,7 @@ class AudioPlaybackService : Service() {
         )
         controller.updateState { AudioPlaybackState() }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
@@ -273,7 +264,7 @@ class AudioPlaybackService : Service() {
                 if (!player.isPlaying) break
                 val pos = player.currentPosition.toLong()
                 controller.updateState { it.copy(positionMs = pos, durationMs = durationMs) }
-                delay(250L)
+                delay(50L.milliseconds)
             }
         }
     }

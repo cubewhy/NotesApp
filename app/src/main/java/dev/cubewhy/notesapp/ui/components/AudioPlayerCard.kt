@@ -73,16 +73,33 @@ fun AudioPlayerCard(
 
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(0f) }
+    var pendingSeekTargetMs by remember(attachment.id) { mutableStateOf<Long?>(null) }
 
-    val displayPositionMs = when {
+    LaunchedEffect(playbackState.positionMs, isActive, pendingSeekTargetMs) {
+        val target = pendingSeekTargetMs ?: return@LaunchedEffect
+        if (!isActive || kotlin.math.abs(playbackState.positionMs - target) <= 500L) {
+            pendingSeekTargetMs = null
+        }
+    }
+
+    LaunchedEffect(pendingSeekTargetMs) {
+        if (pendingSeekTargetMs != null) {
+            kotlinx.coroutines.delay(1000L)
+            pendingSeekTargetMs = null
+        }
+    }
+
+    val effectivePositionMs = when {
         isScrubbing -> (scrubFraction * totalDurationMs).toLong()
+        pendingSeekTargetMs != null && isActive -> pendingSeekTargetMs!!
         isActive -> playbackState.positionMs.coerceAtMost(totalDurationMs.coerceAtLeast(playbackState.positionMs))
         else -> 0L
     }
+    val displayPositionMs = effectivePositionMs
     val sliderValue = if (isScrubbing) {
         scrubFraction
     } else if (totalDurationMs > 0L && isActive) {
-        (playbackState.positionMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
+        (effectivePositionMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -260,7 +277,9 @@ fun AudioPlayerCard(
                 },
                 onValueChangeFinished = {
                     if (isScrubbing && isActive && totalDurationMs > 0L) {
-                        onSeekTo((scrubFraction * totalDurationMs).toLong())
+                        val targetMs = (scrubFraction * totalDurationMs).toLong()
+                        pendingSeekTargetMs = targetMs
+                        onSeekTo(targetMs)
                     }
                     isScrubbing = false
                 },

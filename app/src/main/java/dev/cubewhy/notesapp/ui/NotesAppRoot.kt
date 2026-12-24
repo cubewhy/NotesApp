@@ -209,9 +209,11 @@ fun NotesAppRoot(
             if (text.isNotBlank()) {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText(resources.getString(R.string.app_name), text))
+                homeSelectedIds = emptySet()
                 snackbarHostState.showSnackbar(resources.getString(R.string.copied_to_clipboard))
+            } else {
+                homeSelectedIds = emptySet()
             }
-            homeSelectedIds = emptySet()
         }
     }
 

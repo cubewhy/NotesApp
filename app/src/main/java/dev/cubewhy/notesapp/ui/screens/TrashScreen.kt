@@ -194,7 +194,7 @@ fun TrashScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(top = innerPadding.calculateTopPadding())
         ) {
             if (notes.isEmpty()) {
                 EmptyState(

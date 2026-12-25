@@ -206,7 +206,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(top = innerPadding.calculateTopPadding())
         ) {
             AnimatedContent(
                 targetState = notes.isEmpty(),
@@ -517,7 +517,6 @@ private fun ExpressiveCreateFabMenu(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeHeader(
     query: String,

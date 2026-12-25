@@ -8,12 +8,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+enum class HomePreviewTextColor {
+    ON_SURFACE_VARIANT,
+    ON_SURFACE,
+    PRIMARY,
+    SECONDARY,
+    TERTIARY
+}
+
 data class UserSettings(
     val viewMode: ViewMode = ViewMode.LIST,
     val pureBlackDark: Boolean = false,
     val editorFontSizeSp: Int = AppPreferences.DEFAULT_EDITOR_FONT_SIZE_SP,
     val homeFontSizeSp: Int = AppPreferences.DEFAULT_HOME_FONT_SIZE_SP,
     val previewMaxLines: Int = AppPreferences.DEFAULT_PREVIEW_MAX_LINES,
+    val homePreviewTextColor: HomePreviewTextColor = HomePreviewTextColor.ON_SURFACE_VARIANT,
     val blockScreenshots: Boolean = false,
     val appLockEnabled: Boolean = false,
     val autoBackupEnabled: Boolean = false,
@@ -40,12 +49,20 @@ class AppPreferences(context: Context) {
             .coerceIn(MIN_HOME_FONT_SIZE_SP, MAX_HOME_FONT_SIZE_SP)
         val previewLines = prefs.getInt(KEY_PREVIEW_MAX_LINES, DEFAULT_PREVIEW_MAX_LINES)
             .coerceIn(MIN_PREVIEW_MAX_LINES, MAX_PREVIEW_MAX_LINES)
+        val previewColorName = prefs.getString(
+            KEY_HOME_PREVIEW_TEXT_COLOR,
+            HomePreviewTextColor.ON_SURFACE_VARIANT.name
+        )
+        val previewTextColor = runCatching {
+            HomePreviewTextColor.valueOf(previewColorName ?: HomePreviewTextColor.ON_SURFACE_VARIANT.name)
+        }.getOrDefault(HomePreviewTextColor.ON_SURFACE_VARIANT)
         return UserSettings(
             viewMode = viewMode,
             pureBlackDark = prefs.getBoolean(KEY_PURE_BLACK_DARK, false),
             editorFontSizeSp = editorFont,
             homeFontSizeSp = homeFont,
             previewMaxLines = previewLines,
+            homePreviewTextColor = previewTextColor,
             blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
             appLockEnabled = prefs.getBoolean(KEY_APP_LOCK, false),
             autoBackupEnabled = prefs.getBoolean(KEY_AUTO_BACKUP, false),
@@ -82,6 +99,11 @@ class AppPreferences(context: Context) {
         val clamped = lines.coerceIn(MIN_PREVIEW_MAX_LINES, MAX_PREVIEW_MAX_LINES)
         prefs.edit().putInt(KEY_PREVIEW_MAX_LINES, clamped).apply()
         _settings.update { it.copy(previewMaxLines = clamped) }
+    }
+
+    fun setHomePreviewTextColor(color: HomePreviewTextColor) {
+        prefs.edit().putString(KEY_HOME_PREVIEW_TEXT_COLOR, color.name).apply()
+        _settings.update { it.copy(homePreviewTextColor = color) }
     }
 
     fun setBlockScreenshots(enabled: Boolean) {
@@ -144,6 +166,7 @@ class AppPreferences(context: Context) {
         private const val KEY_EDITOR_FONT_SIZE = "editor_font_size_sp"
         private const val KEY_HOME_FONT_SIZE = "home_font_size_sp"
         private const val KEY_PREVIEW_MAX_LINES = "preview_max_lines"
+        private const val KEY_HOME_PREVIEW_TEXT_COLOR = "home_preview_text_color"
         private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
         private const val KEY_APP_LOCK = "app_lock_enabled"
         private const val KEY_AUTO_BACKUP = "auto_backup_enabled"

@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -123,6 +125,12 @@ import dev.cubewhy.notesapp.ui.components.SwipeableSnackbarHost
 import kotlinx.coroutines.launch
 import androidx.core.net.toUri
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import dev.cubewhy.notesapp.core.HomePreviewTextColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -477,7 +485,7 @@ fun SettingsScreen(
                                     fontSize = settings.homeFontSizeSp.sp,
                                     lineHeight = (settings.homeFontSizeSp * 1.42f).sp
                                 ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = resolveHomePreviewTextColor(settings.homePreviewTextColor)
                             )
                         }
                     }
@@ -491,6 +499,10 @@ fun SettingsScreen(
                 min = AppPreferences.MIN_PREVIEW_MAX_LINES,
                 max = AppPreferences.MAX_PREVIEW_MAX_LINES,
                 onValueChange = { preferences.setPreviewMaxLines(it) }
+            )
+            HomePreviewColorSettingRow(
+                selected = settings.homePreviewTextColor,
+                onSelect = { preferences.setHomePreviewTextColor(it) }
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
@@ -1105,4 +1117,118 @@ private fun EnterPasswordDialog(
             }
         }
     )
+}
+
+@Composable
+private fun resolveHomePreviewTextColor(color: HomePreviewTextColor): Color = when (color) {
+    HomePreviewTextColor.ON_SURFACE_VARIANT -> MaterialTheme.colorScheme.onSurfaceVariant
+    HomePreviewTextColor.ON_SURFACE -> MaterialTheme.colorScheme.onSurface
+    HomePreviewTextColor.PRIMARY -> MaterialTheme.colorScheme.primary
+    HomePreviewTextColor.SECONDARY -> MaterialTheme.colorScheme.secondary
+    HomePreviewTextColor.TERTIARY -> MaterialTheme.colorScheme.tertiary
+}
+
+@Composable
+private fun homePreviewTextColorLabel(color: HomePreviewTextColor): String = stringResource(
+    when (color) {
+        HomePreviewTextColor.ON_SURFACE_VARIANT -> R.string.settings_home_preview_color_muted
+        HomePreviewTextColor.ON_SURFACE -> R.string.settings_home_preview_color_body
+        HomePreviewTextColor.PRIMARY -> R.string.settings_home_preview_color_primary
+        HomePreviewTextColor.SECONDARY -> R.string.settings_home_preview_color_secondary
+        HomePreviewTextColor.TERTIARY -> R.string.settings_home_preview_color_tertiary
+    }
+)
+
+@Composable
+private fun HomePreviewColorSettingRow(
+    selected: HomePreviewTextColor,
+    onSelect: (HomePreviewTextColor) -> Unit
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    val selectedColor = resolveHomePreviewTextColor(selected)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { showDialog = true }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Palette,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.settings_home_preview_color),
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Text(
+                text = homePreviewTextColorLabel(selected),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(selectedColor)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+        )
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(stringResource(R.string.settings_home_preview_color)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    HomePreviewTextColor.entries.forEach { option ->
+                        val swatchColor = resolveHomePreviewTextColor(option)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onSelect(option)
+                                    showDialog = false
+                                }
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = option == selected,
+                                onClick = {
+                                    onSelect(option)
+                                    showDialog = false
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = homePreviewTextColorLabel(option),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
 }

@@ -69,6 +69,7 @@ import java.io.File
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Link
 import dev.cubewhy.notesapp.data.NoteReference
+import dev.cubewhy.notesapp.core.HomePreviewTextColor
 
 @Composable
 fun SwipeableSnackbarHost(
@@ -187,6 +188,7 @@ fun NoteSummaryCard(
     onClick: () -> Unit,
     noteFontSizeSp: Int = AppPreferences.DEFAULT_HOME_FONT_SIZE_SP,
     previewMaxLines: Int = AppPreferences.DEFAULT_PREVIEW_MAX_LINES,
+    previewTextColor: HomePreviewTextColor = HomePreviewTextColor.ON_SURFACE_VARIANT,
     showDeletedTimestamp: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -272,7 +274,13 @@ fun NoteSummaryCard(
                 }
 
                 if (hasBody) {
-                    val baseBodyColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    val baseBodyColor = when (previewTextColor) {
+                        HomePreviewTextColor.ON_SURFACE_VARIANT -> MaterialTheme.colorScheme.onSurfaceVariant
+                        HomePreviewTextColor.ON_SURFACE -> MaterialTheme.colorScheme.onSurface
+                        HomePreviewTextColor.PRIMARY -> MaterialTheme.colorScheme.primary
+                        HomePreviewTextColor.SECONDARY -> MaterialTheme.colorScheme.secondary
+                        HomePreviewTextColor.TERTIARY -> MaterialTheme.colorScheme.tertiary
+                    }
                     val doneBodyColor = baseBodyColor.copy(alpha = 0.58f)
                     val annotatedPreview = remember(note.bodyPreview, doneBodyColor) {
                         buildAnnotatedString {

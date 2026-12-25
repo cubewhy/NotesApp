@@ -99,6 +99,7 @@ import dev.cubewhy.notesapp.ui.components.rememberGridFastScrollAdapter
 import dev.cubewhy.notesapp.ui.components.rememberListDragSelectContainer
 import dev.cubewhy.notesapp.ui.components.rememberListFastScrollAdapter
 import java.io.File
+import dev.cubewhy.notesapp.core.HomePreviewTextColor
 
 @Composable
 fun HomeScreen(
@@ -108,6 +109,7 @@ fun HomeScreen(
     viewMode: ViewMode,
     homeFontSizeSp: Int,
     previewMaxLines: Int,
+    homePreviewTextColor: HomePreviewTextColor = HomePreviewTextColor.ON_SURFACE_VARIANT,
     listState: LazyListState,
     gridState: LazyStaggeredGridState,
     selectedIds: Set<String>,
@@ -271,6 +273,7 @@ fun HomeScreen(
                                         isGrid = false,
                                         noteFontSizeSp = homeFontSizeSp,
                                         previewMaxLines = previewMaxLines,
+                                        previewTextColor = homePreviewTextColor,
                                         resolveAttachmentFile = resolveAttachmentFile,
                                         onClick = {
                                             fabMenuExpanded = false
@@ -302,6 +305,7 @@ fun HomeScreen(
                                         isGrid = false,
                                         noteFontSizeSp = homeFontSizeSp,
                                         previewMaxLines = previewMaxLines,
+                                        previewTextColor = homePreviewTextColor,
                                         resolveAttachmentFile = resolveAttachmentFile,
                                         onClick = {
                                             fabMenuExpanded = false
@@ -373,6 +377,7 @@ fun HomeScreen(
                                         isGrid = true,
                                         noteFontSizeSp = homeFontSizeSp,
                                         previewMaxLines = previewMaxLines,
+                                        previewTextColor = homePreviewTextColor,
                                         resolveAttachmentFile = resolveAttachmentFile,
                                         onClick = {
                                             fabMenuExpanded = false
@@ -407,6 +412,7 @@ fun HomeScreen(
                                         isGrid = true,
                                         noteFontSizeSp = homeFontSizeSp,
                                         previewMaxLines = previewMaxLines,
+                                        previewTextColor = homePreviewTextColor,
                                         resolveAttachmentFile = resolveAttachmentFile,
                                         onClick = {
                                             fabMenuExpanded = false

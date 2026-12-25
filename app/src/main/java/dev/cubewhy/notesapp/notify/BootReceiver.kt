@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import dev.cubewhy.notesapp.core.NotesApp
+import dev.cubewhy.notesapp.widget.NoteWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,6 +21,8 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val targets = app.container.repository.getAllActiveDaysReminders()
                 app.container.reminderScheduler.syncAll(targets)
+                NoteWidgetProvider.updateAllWidgets(app)
+                NoteWidgetProvider.scheduleNextMidnightUpdate(app)
             } finally {
                 pending.finish()
             }

@@ -131,6 +131,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import dev.cubewhy.notesapp.core.HomePreviewTextColor
+import androidx.compose.foundation.ScrollState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,6 +145,7 @@ fun SettingsScreen(
     onSuppressNextLock: () -> Unit,
     onDataRestored: () -> Unit,
     onOpenAbout: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -381,7 +383,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             SettingsSectionHeader(stringResource(R.string.settings_section_display))
             ListItem(

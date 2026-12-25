@@ -78,6 +78,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.foundation.rememberScrollState
 
 sealed class AppRoute {
     data object Home : AppRoute()
@@ -102,6 +103,7 @@ fun NotesAppRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val homeListState = rememberLazyListState()
     val homeGridState = rememberLazyStaggeredGridState()
+    val settingsScrollState = rememberScrollState()
 
     val settings by container.preferences.settings.collectAsState()
     val dataVersion by container.repository.dataVersion.collectAsState()
@@ -389,6 +391,7 @@ fun NotesAppRoot(
                                 onSuppressNextLock = {},
                                 onDataRestored = {},
                                 onOpenAbout = {},
+                                scrollState = settingsScrollState,
                                 onBack = {}
                             )
 
@@ -542,6 +545,7 @@ fun NotesAppRoot(
                         onSuppressNextLock = onSuppressNextLock,
                         onDataRestored = { syncReminders() },
                         onOpenAbout = { navigateTo(AppRoute.About) },
+                        scrollState = settingsScrollState,
                         onBack = ::popRoute
                     )
 

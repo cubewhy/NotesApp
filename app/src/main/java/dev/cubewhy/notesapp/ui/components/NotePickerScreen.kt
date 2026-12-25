@@ -62,11 +62,10 @@ fun NotePickerScreen(
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    Scaffold { innerPadding ->
+    Scaffold { _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
             Column(
                 modifier = Modifier

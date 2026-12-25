@@ -202,6 +202,7 @@ fun EditorScreen(
     onBack: () -> Unit,
     onMovedToTrash: () -> Unit,
     onDeletedForever: () -> Unit,
+    onDiscarded: () -> Unit = onBack,
     onOpenNote: (String) -> Unit = {},
     onBackProgressChange: (Float) -> Unit = {},
     isPreview: Boolean = false
@@ -347,6 +348,7 @@ fun EditorScreen(
     LaunchedEffect(note, uiState.isDirty) {
         if (!uiState.isDirty) return@LaunchedEffect
         delay(500L.milliseconds)
+        if (isExiting || movedToTrash) return@LaunchedEffect
         if (!note.isMeaningfullyEmpty() || isExistingNote) {
             val savedAt = repository.saveNote(note, runGc = false, touchUpdatedAt = true)
             history.markSaved(savedAt)
@@ -1453,25 +1455,39 @@ fun EditorScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 SheetActionRow(
                     icon = Icons.Outlined.DeleteOutline,
-                    label = stringResource(R.string.action_move_to_trash),
+                    label = stringResource(
+                        if (isExistingNote) R.string.action_move_to_trash else R.string.action_discard
+                    ),
                     tint = MaterialTheme.colorScheme.error,
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        showMenuSheet = false
-                        showDeleteForeverDialog = true
+                    onLongClick = if (isExistingNote) {
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showMenuSheet = false
+                            showDeleteForeverDialog = true
+                        }
+                    } else {
+                        null
                     },
                     onClick = {
                         showMenuSheet = false
                         movedToTrash = true
                         scope.launch {
                             val current = history.currentNote
-                            if (history.isDirty || !isExistingNote) {
-                                repository.saveNote(current, runGc = false, touchUpdatedAt = history.isDirty)
+                            if (isExistingNote) {
+                                if (history.isDirty) {
+                                    repository.saveNote(current, runGc = false, touchUpdatedAt = true)
+                                }
+                                repository.moveToTrash(listOf(current.id))
+                                attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
+                                onRemindersChanged()
+                                onMovedToTrash()
+                            } else {
+                                attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
+                                repository.deletePermanently(listOf(current.id))
+                                attachmentStore.collectGarbage()
+                                onRemindersChanged()
+                                onDiscarded()
                             }
-                            repository.moveToTrash(listOf(current.id))
-                            attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
-                            onRemindersChanged()
-                            onMovedToTrash()
                         }
                     }
                 )

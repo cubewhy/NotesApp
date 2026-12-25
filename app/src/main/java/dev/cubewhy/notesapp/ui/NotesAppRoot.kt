@@ -589,6 +589,14 @@ fun NotesAppRoot(
                                 )
                             }
                         },
+                        onDiscarded = {
+                            popRoute()
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    resources.getString(R.string.editor_note_discarded)
+                                )
+                            }
+                        },
                         onOpenNote = { targetId ->
                             scope.launch {
                                 val detail = container.repository.getNoteDetail(targetId)

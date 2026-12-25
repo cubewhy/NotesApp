@@ -42,6 +42,7 @@
     <string name="action_confirm">确定</string>
     <string name="action_save">保存</string>
     <string name="action_delete">删除</string>
+    <string name="action_discard">放弃更改</string>
     <string name="action_ok">好的</string>
     <string name="action_undo">撤销</string>
     <string name="action_redo">重做</string>
@@ -80,6 +81,7 @@
     <string name="editor_saved_at">编辑于 %1$s</string>
     <string name="editor_created_at">创建于 %1$s</string>
     <string name="editor_note_moved_to_trash">已移至回收站</string>
+    <string name="editor_note_discarded">已放弃更改</string>
     <string name="editor_import_failed">导入附件失败</string>
     <string name="editor_share_chooser">分享笔记</string>
     <string name="editor_mic_permission_denied">录制语音需要麦克风权限。</string>

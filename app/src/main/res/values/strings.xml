@@ -42,6 +42,7 @@
     <string name="action_confirm">Confirm</string>
     <string name="action_save">Save</string>
     <string name="action_delete">Delete</string>
+    <string name="action_discard">Discard changes</string>
     <string name="action_ok">OK</string>
     <string name="action_undo">Undo</string>
     <string name="action_redo">Redo</string>
@@ -80,6 +81,7 @@
     <string name="editor_saved_at">Edited %1$s</string>
     <string name="editor_created_at">Created %1$s</string>
     <string name="editor_note_moved_to_trash">Moved to recycle bin</string>
+    <string name="editor_note_discarded">Changes discarded</string>
     <string name="editor_import_failed">Failed to import attachment</string>
     <string name="editor_share_chooser">Share note</string>
     <string name="editor_mic_permission_denied">Microphone permission is required to record audio.</string>

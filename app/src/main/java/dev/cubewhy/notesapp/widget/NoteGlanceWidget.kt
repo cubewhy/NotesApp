@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.currentState
 import androidx.compose.ui.unit.sp
@@ -21,6 +22,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.ActionParameters
+import androidx.glance.action.Action
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.CheckBox
@@ -32,6 +34,7 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -97,6 +100,7 @@ class NoteGlanceWidget : GlanceAppWidget() {
             val prefs = currentState<Preferences>()
             val stateNoteId = prefs[NOTE_ID_KEY]
             val stateVersion = prefs[REFRESH_VERSION_KEY] ?: 0L
+            val imagePage = prefs[IMAGE_PAGE_KEY] ?: 0
             val dataVersion by app.container.repository.dataVersion.collectAsState()
             val prefsVersion by NoteWidgetPrefs.version.collectAsState()
 
@@ -114,6 +118,13 @@ class NoteGlanceWidget : GlanceAppWidget() {
                 Triple(resolvedId, resolvedNote, resolvedItems)
             }
 
+            val isFullscreenDays = contentItems.count { it is WidgetContentItem.Days } == 1 &&
+                contentItems.none {
+                    it is WidgetContentItem.Todo ||
+                        it is WidgetContentItem.AudioItem ||
+                        it is WidgetContentItem.Body
+                }
+
             GlanceTheme {
                 when {
                     noteId == null -> PlaceholderWidget(
@@ -126,6 +137,14 @@ class NoteGlanceWidget : GlanceAppWidget() {
                         context = context,
                         appWidgetId = appWidgetId,
                         message = context.getString(R.string.widget_note_missing)
+                    )
+
+                    isFullscreenDays -> FullscreenDaysWidgetContent(
+                        context = context,
+                        note = note,
+                        daysEntry = contentItems.filterIsInstance<WidgetContentItem.Days>().first().entry,
+                        images = contentItems.filterIsInstance<WidgetContentItem.ImageItem>(),
+                        currentPage = imagePage
                     )
 
                     else -> NoteWidgetContent(
@@ -141,6 +160,7 @@ class NoteGlanceWidget : GlanceAppWidget() {
     companion object {
         val NOTE_ID_KEY = stringPreferencesKey("note_id")
         val REFRESH_VERSION_KEY = longPreferencesKey("refresh_version")
+        val IMAGE_PAGE_KEY = intPreferencesKey("image_page")
     }
 
     private fun buildContentItems(app: NotesApp, note: NoteDetail): List<WidgetContentItem> {
@@ -211,6 +231,176 @@ private fun PlaceholderWidget(
                 color = GlanceTheme.colors.onSurfaceVariant,
                 fontSize = 13.sp
             )
+        )
+    }
+}
+
+@Composable
+private fun FullscreenDaysWidgetContent(
+    context: Context,
+    note: NoteDetail,
+    daysEntry: DaysEntry,
+    images: List<WidgetContentItem.ImageItem>,
+    currentPage: Int
+) {
+    val openIntent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP
+        putExtra(MainActivity.EXTRA_OPEN_NOTE_ID, note.id)
+    }
+    val openAction = actionStartActivity(openIntent)
+    val display = DateUtils.resolveDaysDisplay(context.resources, daysEntry.targetEpochDay, daysEntry.mode)
+    val titleText = daysEntry.label.trim().ifBlank { note.title.trim() }
+
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(GlanceTheme.colors.surface)
+            .cornerRadius(20.dp)
+            .clickable(openAction),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = if (images.isEmpty()) Alignment.CenterVertically else Alignment.Top
+    ) {
+        if (images.isNotEmpty()) {
+            val safeIndex = ((currentPage % images.size) + images.size) % images.size
+            val activeImage = images[safeIndex]
+            val bitmap = decodeSampledBitmap(activeImage.file, MAX_BITMAP_WIDTH, MAX_BITMAP_HEIGHT)
+
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight()
+                    .clickable(openAction),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        provider = ImageProvider(bitmap),
+                        contentDescription = context.getString(R.string.note_preview_image),
+                        contentScale = ContentScale.Crop,
+                        modifier = GlanceModifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
+                        modifier = GlanceModifier
+                            .fillMaxSize()
+                            .background(GlanceTheme.colors.surfaceVariant)
+                    ) {}
+                }
+
+                if (images.size > 1) {
+                    Row(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PagerNavButton(
+                            label = "‹",
+                            onClick = actionRunCallback<ChangeImagePageAction>(
+                                actionParametersOf(
+                                    ChangeImagePageAction.KEY_DELTA to -1,
+                                    ChangeImagePageAction.KEY_COUNT to images.size
+                                )
+                            )
+                        )
+                        Box(
+                            modifier = GlanceModifier.defaultWeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${safeIndex + 1} / ${images.size}",
+                                style = TextStyle(
+                                    color = GlanceTheme.colors.onPrimaryContainer,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                modifier = GlanceModifier
+                                    .background(GlanceTheme.colors.primaryContainer)
+                                    .cornerRadius(10.dp)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                maxLines = 1
+                            )
+                        }
+                        PagerNavButton(
+                            label = "›",
+                            onClick = actionRunCallback<ChangeImagePageAction>(
+                                actionParametersOf(
+                                    ChangeImagePageAction.KEY_DELTA to 1,
+                                    ChangeImagePageAction.KEY_COUNT to images.size
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .background(GlanceTheme.colors.surface)
+                .padding(horizontal = 14.dp, vertical = if (images.isEmpty()) 16.dp else 10.dp)
+                .clickable(openAction),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (titleText.isNotEmpty()) {
+                Text(
+                    text = titleText,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.height(2.dp))
+            }
+            Text(
+                text = display.primaryText,
+                style = TextStyle(
+                    color = GlanceTheme.colors.primary,
+                    fontSize = if (images.isEmpty()) 28.sp else 22.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = display.secondaryText,
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurfaceVariant,
+                    fontSize = 11.sp
+                ),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun PagerNavButton(
+    label: String,
+    onClick: Action
+) {
+    Box(
+        modifier = GlanceModifier
+            .size(28.dp)
+            .background(GlanceTheme.colors.surface)
+            .cornerRadius(14.dp)
+            .clickable(onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = TextStyle(
+                color = GlanceTheme.colors.onSurface,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            maxLines = 1
         )
     }
 }
@@ -457,6 +647,29 @@ class ToggleTodoAction : ActionCallback {
     companion object {
         val KEY_NOTE_ID = ActionParameters.Key<String>("note_id")
         val KEY_TODO_ID = ActionParameters.Key<String>("todo_id")
+    }
+}
+
+class ChangeImagePageAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters
+    ) {
+        val delta = parameters[KEY_DELTA] ?: return
+        val count = parameters[KEY_COUNT] ?: return
+        if (count <= 1) return
+        updateAppWidgetState(context, glanceId) { prefs ->
+            val current = prefs[NoteGlanceWidget.IMAGE_PAGE_KEY] ?: 0
+            val next = ((current + delta) % count + count) % count
+            prefs[NoteGlanceWidget.IMAGE_PAGE_KEY] = next
+        }
+        NoteGlanceWidget().update(context, glanceId)
+    }
+
+    companion object {
+        val KEY_DELTA = ActionParameters.Key<Int>("delta")
+        val KEY_COUNT = ActionParameters.Key<Int>("count")
     }
 }
 

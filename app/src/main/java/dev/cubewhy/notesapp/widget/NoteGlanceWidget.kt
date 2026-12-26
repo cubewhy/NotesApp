@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -52,6 +53,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import dev.cubewhy.notesapp.MainActivity
 import dev.cubewhy.notesapp.R
 import dev.cubewhy.notesapp.core.DateUtils
@@ -253,95 +255,13 @@ private fun FullscreenDaysWidgetContent(
     val display = DateUtils.resolveDaysDisplay(context.resources, daysEntry.targetEpochDay, daysEntry.mode)
     val titleText = daysEntry.label.trim().ifBlank { note.title.trim() }
 
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(GlanceTheme.colors.surface)
-            .cornerRadius(20.dp)
-            .clickable(openAction),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalAlignment = if (images.isEmpty()) Alignment.CenterVertically else Alignment.Top
-    ) {
-        if (images.isNotEmpty()) {
-            val safeIndex = ((currentPage % images.size) + images.size) % images.size
-            val activeImage = images[safeIndex]
-            val bitmap = decodeSampledBitmap(activeImage.file, MAX_BITMAP_WIDTH, MAX_BITMAP_HEIGHT)
-
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .defaultWeight()
-                    .clickable(openAction),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                if (bitmap != null) {
-                    Image(
-                        provider = ImageProvider(bitmap),
-                        contentDescription = context.getString(R.string.note_preview_image),
-                        contentScale = ContentScale.Crop,
-                        modifier = GlanceModifier.fillMaxSize()
-                    )
-                } else {
-                    Box(
-                        modifier = GlanceModifier
-                            .fillMaxSize()
-                            .background(GlanceTheme.colors.surfaceVariant)
-                    ) {}
-                }
-
-                if (images.size > 1) {
-                    Row(
-                        modifier = GlanceModifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PagerNavButton(
-                            label = "‹",
-                            onClick = actionRunCallback<ChangeImagePageAction>(
-                                actionParametersOf(
-                                    ChangeImagePageAction.KEY_DELTA to -1,
-                                    ChangeImagePageAction.KEY_COUNT to images.size
-                                )
-                            )
-                        )
-                        Box(
-                            modifier = GlanceModifier.defaultWeight(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "${safeIndex + 1} / ${images.size}",
-                                style = TextStyle(
-                                    color = GlanceTheme.colors.onPrimaryContainer,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                modifier = GlanceModifier
-                                    .background(GlanceTheme.colors.primaryContainer)
-                                    .cornerRadius(10.dp)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                                maxLines = 1
-                            )
-                        }
-                        PagerNavButton(
-                            label = "›",
-                            onClick = actionRunCallback<ChangeImagePageAction>(
-                                actionParametersOf(
-                                    ChangeImagePageAction.KEY_DELTA to 1,
-                                    ChangeImagePageAction.KEY_COUNT to images.size
-                                )
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
+    if (images.isEmpty()) {
         Column(
             modifier = GlanceModifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .background(GlanceTheme.colors.surface)
-                .padding(horizontal = 14.dp, vertical = if (images.isEmpty()) 16.dp else 10.dp)
+                .cornerRadius(20.dp)
+                .padding(horizontal = 14.dp, vertical = 16.dp)
                 .clickable(openAction),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically
@@ -362,7 +282,7 @@ private fun FullscreenDaysWidgetContent(
                 text = display.primaryText,
                 style = TextStyle(
                     color = GlanceTheme.colors.primary,
-                    fontSize = if (images.isEmpty()) 28.sp else 22.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1
@@ -377,6 +297,131 @@ private fun FullscreenDaysWidgetContent(
                 maxLines = 1
             )
         }
+        return
+    }
+
+    val safeIndex = ((currentPage % images.size) + images.size) % images.size
+    val activeImage = images[safeIndex]
+    val bitmap = decodeSampledBitmap(activeImage.file, MAX_BITMAP_WIDTH, MAX_BITMAP_HEIGHT)
+
+    // Avoid putting clickable(openAction) on the root Box so pager button clicks are not intercepted.
+    Box(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(GlanceTheme.colors.surfaceVariant)
+            .cornerRadius(20.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        if (bitmap != null) {
+            Image(
+                provider = ImageProvider(bitmap),
+                contentDescription = context.getString(R.string.note_preview_image),
+                contentScale = ContentScale.Crop,
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .clickable(openAction)
+            )
+        } else {
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .background(GlanceTheme.colors.surfaceVariant)
+                    .clickable(openAction)
+            ) {}
+        }
+
+        Column(
+            modifier = GlanceModifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            if (images.size > 1) {
+                Row(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PagerNavButton(
+                        label = "‹",
+                        onClick = actionRunCallback<ChangeImagePageAction>(
+                            actionParametersOf(
+                                ChangeImagePageAction.KEY_DELTA to -1,
+                                ChangeImagePageAction.KEY_COUNT to images.size
+                            )
+                        )
+                    )
+                    Box(
+                        modifier = GlanceModifier.defaultWeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${safeIndex + 1} / ${images.size}",
+                            style = TextStyle(
+                                color = ColorProvider(Color.White),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            modifier = GlanceModifier
+                                .background(ColorProvider(Color(0x99000000)))
+                                .cornerRadius(10.dp)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            maxLines = 1
+                        )
+                    }
+                    PagerNavButton(
+                        label = "›",
+                        onClick = actionRunCallback<ChangeImagePageAction>(
+                            actionParametersOf(
+                                ChangeImagePageAction.KEY_DELTA to 1,
+                                ChangeImagePageAction.KEY_COUNT to images.size
+                            )
+                        )
+                    )
+                }
+            }
+
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .background(ColorProvider(Color(0x99000000)))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .clickable(openAction),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (titleText.isNotEmpty()) {
+                    Text(
+                        text = titleText,
+                        style = TextStyle(
+                            color = ColorProvider(Color(0xE6FFFFFF)),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1
+                    )
+                    Spacer(modifier = GlanceModifier.height(2.dp))
+                }
+                Text(
+                    text = display.primaryText,
+                    style = TextStyle(
+                        color = ColorProvider(Color.White),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                Spacer(modifier = GlanceModifier.height(2.dp))
+                Text(
+                    text = display.secondaryText,
+                    style = TextStyle(
+                        color = ColorProvider(Color(0xCCFFFFFF)),
+                        fontSize = 11.sp
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -387,17 +432,17 @@ private fun PagerNavButton(
 ) {
     Box(
         modifier = GlanceModifier
-            .size(28.dp)
-            .background(GlanceTheme.colors.surface)
-            .cornerRadius(14.dp)
+            .size(36.dp)
+            .background(ColorProvider(Color(0x99000000)))
+            .cornerRadius(18.dp)
             .clickable(onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = TextStyle(
-                color = GlanceTheme.colors.onSurface,
-                fontSize = 16.sp,
+                color = ColorProvider(Color.White),
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             ),
             maxLines = 1

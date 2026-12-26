@@ -2,6 +2,7 @@ package dev.cubewhy.notesapp.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.cubewhy.notesapp.R
 import dev.cubewhy.notesapp.core.DateUtils
 import dev.cubewhy.notesapp.data.DaysEntry
@@ -56,55 +59,91 @@ import dev.cubewhy.notesapp.data.DaysMode
 import dev.cubewhy.notesapp.ui.theme.DaysAccent
 import dev.cubewhy.notesapp.ui.theme.DaysElapsedAccent
 
+object DaysBadgeStyle {
+    val CornerRadius = 10.dp
+    val HorizontalPadding = 10.dp
+    val VerticalPadding = 5.dp
+    val IconSize = 15.dp
+    val IconSpacing = 6.dp
+    val FontSize = 12.sp
+    const val ContainerAlpha = 0.14f
+}
+
+data class DaysBadgePresentation(
+    val display: DateUtils.DaysDisplay,
+    val text: String,
+    val accentColor: Color,
+    val containerColor: Color
+)
+
+fun resolveDaysAccentColor(
+    display: DateUtils.DaysDisplay,
+    todayColor: Color
+): Color = when {
+    display.isToday -> todayColor
+    display.isCountUp -> DaysElapsedAccent
+    else -> DaysAccent
+}
+
+fun resolveDaysBadgePresentation(
+    resources: Resources,
+    entry: DaysEntry,
+    todayColor: Color
+): DaysBadgePresentation {
+    val display = DateUtils.resolveDaysDisplay(resources, entry.targetEpochDay, DaysMode.AUTO)
+    val accent = resolveDaysAccentColor(display, todayColor)
+    val trimmedLabel = entry.label.trim()
+    val text = if (trimmedLabel.isNotEmpty()) {
+        "$trimmedLabel · ${display.primaryText}"
+    } else {
+        display.primaryText
+    }
+    return DaysBadgePresentation(
+        display = display,
+        text = text,
+        accentColor = accent,
+        containerColor = accent.copy(alpha = DaysBadgeStyle.ContainerAlpha)
+    )
+}
+
 @Composable
 fun DaysBadge(
     entry: DaysEntry,
     modifier: Modifier = Modifier
 ) {
     val resources = LocalResources.current
-    val display = remember(entry.targetEpochDay, resources) {
-        DateUtils.resolveDaysDisplay(resources, entry.targetEpochDay, DaysMode.AUTO)
-    }
-    val accent = when {
-        display.isToday -> MaterialTheme.colorScheme.primary
-        display.isCountUp -> DaysElapsedAccent
-        else -> DaysAccent
+    val todayColor = MaterialTheme.colorScheme.primary
+    val presentation = remember(entry.targetEpochDay, entry.label, resources, todayColor) {
+        resolveDaysBadgePresentation(resources, entry, todayColor)
     }
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = accent.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(DaysBadgeStyle.CornerRadius),
+        color = presentation.containerColor,
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            modifier = Modifier.padding(
+                horizontal = DaysBadgeStyle.HorizontalPadding,
+                vertical = DaysBadgeStyle.VerticalPadding
+            )
         ) {
             Icon(
                 imageVector = Icons.Outlined.CalendarMonth,
                 contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(15.dp)
+                tint = presentation.accentColor,
+                modifier = Modifier.size(DaysBadgeStyle.IconSize)
             )
-            Spacer(Modifier.width(6.dp))
-            if (entry.label.isNotBlank()) {
-                Text(
-                    text = "${entry.label.trim()} · ${display.primaryText}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            } else {
-                Text(
-                    text = display.primaryText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accent,
-                    maxLines = 1
-                )
-            }
+            Spacer(Modifier.width(DaysBadgeStyle.IconSpacing))
+            Text(
+                text = presentation.text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = presentation.accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -125,11 +164,7 @@ fun EditableDaysCard(
         DateUtils.resolveDaysDisplay(resources, entry.targetEpochDay, DaysMode.AUTO)
     }
     val isPastDate = display.isCountUp
-    val accent = when {
-        display.isToday -> MaterialTheme.colorScheme.primary
-        isPastDate -> DaysElapsedAccent
-        else -> DaysAccent
-    }
+    val accent = resolveDaysAccentColor(display, MaterialTheme.colorScheme.primary)
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }

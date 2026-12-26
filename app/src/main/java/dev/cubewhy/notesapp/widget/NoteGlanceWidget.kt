@@ -65,6 +65,9 @@ import dev.cubewhy.notesapp.data.NoteDetail
 import dev.cubewhy.notesapp.data.TodoItem
 import dev.cubewhy.notesapp.ui.editor.EditorBlockKeys
 import java.io.File
+import androidx.glance.ColorFilter
+import dev.cubewhy.notesapp.ui.components.DaysBadgeStyle
+import dev.cubewhy.notesapp.ui.components.resolveDaysBadgePresentation
 
 private const val MAX_BITMAP_WIDTH = 640
 private const val MAX_BITMAP_HEIGHT = 480
@@ -534,26 +537,36 @@ private fun NoteWidgetContent(
 private fun DaysWidgetRow(
     context: Context,
     entry: DaysEntry,
-    openAction: androidx.glance.action.Action
+    openAction: Action
 ) {
-    val display = DateUtils.resolveDaysDisplay(context.resources, entry.targetEpochDay, entry.mode)
-    val label = if (entry.label.isNotBlank()) {
-        "${entry.label.trim()} · ${display.primaryText}"
-    } else {
-        display.primaryText
-    }
+    val todayColor = GlanceTheme.colors.primary.getColor(context)
+    val presentation = resolveDaysBadgePresentation(context.resources, entry, todayColor)
+    val accentProvider = ColorProvider(presentation.accentColor)
+    val containerProvider = ColorProvider(presentation.containerColor)
+
     Column(modifier = GlanceModifier.fillMaxWidth().clickable(openAction)) {
-        Box(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = GlanceModifier
-                .background(GlanceTheme.colors.primaryContainer)
-                .cornerRadius(10.dp)
-                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .background(containerProvider)
+                .cornerRadius(DaysBadgeStyle.CornerRadius)
+                .padding(
+                    horizontal = DaysBadgeStyle.HorizontalPadding,
+                    vertical = DaysBadgeStyle.VerticalPadding
+                )
         ) {
+            Image(
+                provider = ImageProvider(R.drawable.ic_stat_days),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(accentProvider),
+                modifier = GlanceModifier.size(DaysBadgeStyle.IconSize)
+            )
+            Spacer(modifier = GlanceModifier.width(DaysBadgeStyle.IconSpacing))
             Text(
-                text = label,
+                text = presentation.text,
                 style = TextStyle(
-                    color = GlanceTheme.colors.onPrimaryContainer,
-                    fontSize = 12.sp,
+                    color = accentProvider,
+                    fontSize = DaysBadgeStyle.FontSize,
                     fontWeight = FontWeight.Medium
                 ),
                 maxLines = 1

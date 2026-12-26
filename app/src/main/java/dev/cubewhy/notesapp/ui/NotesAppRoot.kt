@@ -80,6 +80,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.core.net.toUri
 import androidx.compose.material.icons.outlined.GridOn
 import dev.cubewhy.notesapp.ui.screens.HeatmapScreen
+import dev.cubewhy.notesapp.ui.screens.HeatmapMetric
 
 sealed class AppRoute {
     data object Home : AppRoute()
@@ -114,6 +115,9 @@ fun NotesAppRoot(
     val route = backStack.last()
     var searchQuery by remember { mutableStateOf("") }
     var daysOnlyFilter by remember { mutableStateOf(false) }
+    var heatmapMetric by remember { mutableStateOf(HeatmapMetric.CREATED) }
+    var heatmapSelectedYear by remember { mutableStateOf<Int?>(null) }
+    var heatmapSelectedEpochDay by remember { mutableStateOf<Long?>(null) }
 
     var homeNotes by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
     var trashNotes by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
@@ -437,6 +441,12 @@ fun NotesAppRoot(
                                 homeFontSizeSp = settings.homeFontSizeSp,
                                 previewMaxLines = settings.previewMaxLines,
                                 homePreviewTextColor = settings.homePreviewTextColor,
+                                metric = heatmapMetric,
+                                selectedYear = heatmapSelectedYear,
+                                selectedEpochDay = heatmapSelectedEpochDay,
+                                onMetricChange = {},
+                                onSelectedYearChange = {},
+                                onSelectedEpochDayChange = {},
                                 onNoteClick = {},
                                 onBack = {},
                                 resolveAttachmentFile = container.attachmentStore::fileFor
@@ -525,6 +535,12 @@ fun NotesAppRoot(
                         homeFontSizeSp = settings.homeFontSizeSp,
                         previewMaxLines = settings.previewMaxLines,
                         homePreviewTextColor = settings.homePreviewTextColor,
+                        metric = heatmapMetric,
+                        selectedYear = heatmapSelectedYear,
+                        selectedEpochDay = heatmapSelectedEpochDay,
+                        onMetricChange = { heatmapMetric = it },
+                        onSelectedYearChange = { heatmapSelectedYear = it },
+                        onSelectedEpochDayChange = { heatmapSelectedEpochDay = it },
                         onNoteClick = ::openExistingNote,
                         onBack = ::popRoute,
                         resolveAttachmentFile = container.attachmentStore::fileFor

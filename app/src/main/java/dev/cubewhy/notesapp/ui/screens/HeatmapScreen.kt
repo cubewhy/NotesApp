@@ -69,7 +69,7 @@ import java.io.File
 import java.text.DateFormatSymbols
 import java.util.Locale
 
-private enum class HeatmapMetric {
+enum class HeatmapMetric {
     CREATED,
     UPDATED
 }
@@ -98,15 +98,17 @@ fun HeatmapScreen(
     homeFontSizeSp: Int,
     previewMaxLines: Int,
     homePreviewTextColor: HomePreviewTextColor,
+    metric: HeatmapMetric,
+    selectedYear: Int?,
+    selectedEpochDay: Long?,
+    onMetricChange: (HeatmapMetric) -> Unit,
+    onSelectedYearChange: (Int?) -> Unit,
+    onSelectedEpochDayChange: (Long?) -> Unit,
     onNoteClick: (String) -> Unit,
     onBack: () -> Unit,
     resolveAttachmentFile: (NoteAttachment) -> File
 ) {
     var allNotes by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
-    var metric by remember { mutableStateOf(HeatmapMetric.CREATED) }
-    // null = rolling past 12 months; non-null = specific calendar year
-    var selectedYear by remember { mutableStateOf<Int?>(null) }
-    var selectedEpochDay by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(dataVersion) {
         allNotes = repository.getActiveNotes()
@@ -124,9 +126,9 @@ fun HeatmapScreen(
         years.sortedDescending()
     }
 
-    LaunchedEffect(availableYears) {
+    LaunchedEffect(availableYears, selectedYear) {
         if (selectedYear != null && selectedYear !in availableYears) {
-            selectedYear = null
+            onSelectedYearChange(null)
         }
     }
 
@@ -178,14 +180,14 @@ fun HeatmapScreen(
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = metric == HeatmapMetric.CREATED,
-                        onClick = { metric = HeatmapMetric.CREATED },
+                        onClick = { onMetricChange(HeatmapMetric.CREATED) },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                     ) {
                         Text(stringResource(R.string.heatmap_metric_created))
                     }
                     SegmentedButton(
                         selected = metric == HeatmapMetric.UPDATED,
-                        onClick = { metric = HeatmapMetric.UPDATED },
+                        onClick = { onMetricChange(HeatmapMetric.UPDATED) },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                     ) {
                         Text(stringResource(R.string.heatmap_metric_updated))
@@ -202,8 +204,8 @@ fun HeatmapScreen(
                         FilterChip(
                             selected = selectedYear == null,
                             onClick = {
-                                selectedYear = null
-                                selectedEpochDay = null
+                                onSelectedYearChange(null)
+                                onSelectedEpochDayChange(null)
                             },
                             label = { Text(stringResource(R.string.heatmap_past_year)) }
                         )
@@ -212,8 +214,8 @@ fun HeatmapScreen(
                         FilterChip(
                             selected = selectedYear == year,
                             onClick = {
-                                selectedYear = year
-                                selectedEpochDay = null
+                                onSelectedYearChange(year)
+                                onSelectedEpochDayChange(null)
                             },
                             label = { Text(year.toString()) }
                         )
@@ -259,7 +261,7 @@ fun HeatmapScreen(
                     gridData = gridData,
                     selectedEpochDay = selectedEpochDay,
                     onSelectDay = { epochDay ->
-                        selectedEpochDay = if (selectedEpochDay == epochDay) null else epochDay
+                        onSelectedEpochDayChange(if (selectedEpochDay == epochDay) null else epochDay)
                     }
                 )
             }

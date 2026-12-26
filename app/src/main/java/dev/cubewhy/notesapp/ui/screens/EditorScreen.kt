@@ -177,6 +177,8 @@ import dev.cubewhy.notesapp.data.NoteSummary
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.cubewhy.notesapp.ui.components.NotePickerScreen
+import dev.cubewhy.notesapp.data.NoteExportPalette
+import dev.cubewhy.notesapp.data.NoteImageExporter
 
 private val editorPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -516,6 +518,29 @@ fun EditorScreen(
         } else {
             scope.launch {
                 snackbarHostState.showSnackbar(resources.getString(R.string.editor_mic_permission_denied))
+            }
+        }
+    }
+
+    val exportColorScheme = MaterialTheme.colorScheme
+    val exportImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/png")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val current = history.currentNote
+        val palette = NoteExportPalette.fromColorScheme(exportColorScheme)
+        scope.launch {
+            NoteImageExporter.exportToUri(
+                context = context,
+                targetUri = uri,
+                note = current,
+                attachmentStore = attachmentStore,
+                palette = palette,
+                editorFontSizeSp = editorFontSizeSp
+            ).onSuccess {
+                snackbarHostState.showSnackbar(resources.getString(R.string.editor_export_image_success))
+            }.onFailure {
+                snackbarHostState.showSnackbar(resources.getString(R.string.editor_export_image_failed))
             }
         }
     }
@@ -1431,6 +1456,17 @@ fun EditorScreen(
                     onClick = {
                         showMenuSheet = false
                         shareCurrentNote()
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Image,
+                    label = stringResource(R.string.editor_export_image),
+                    onClick = {
+                        showMenuSheet = false
+                        onSuppressNextLock()
+                        exportImageLauncher.launch(
+                            NoteImageExporter.buildExportFileName(history.currentNote)
+                        )
                     }
                 )
                 SheetActionRow(

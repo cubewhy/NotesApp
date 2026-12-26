@@ -23,6 +23,7 @@ data class UserSettings(
     val homeFontSizeSp: Int = AppPreferences.DEFAULT_HOME_FONT_SIZE_SP,
     val previewMaxLines: Int = AppPreferences.DEFAULT_PREVIEW_MAX_LINES,
     val homePreviewTextColor: HomePreviewTextColor = HomePreviewTextColor.ON_SURFACE_VARIANT,
+    val fullscreenDaysMaxHeightPx: Int = AppPreferences.DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
     val blockScreenshots: Boolean = false,
     val appLockEnabled: Boolean = false,
     val autoBackupEnabled: Boolean = false,
@@ -56,6 +57,10 @@ class AppPreferences(context: Context) {
         val previewTextColor = runCatching {
             HomePreviewTextColor.valueOf(previewColorName ?: HomePreviewTextColor.ON_SURFACE_VARIANT.name)
         }.getOrDefault(HomePreviewTextColor.ON_SURFACE_VARIANT)
+        val fullscreenDaysMaxHeight = prefs.getInt(
+            KEY_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+            DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX
+        ).coerceIn(MIN_FULLSCREEN_DAYS_MAX_HEIGHT_PX, MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX)
         return UserSettings(
             viewMode = viewMode,
             pureBlackDark = prefs.getBoolean(KEY_PURE_BLACK_DARK, false),
@@ -63,6 +68,7 @@ class AppPreferences(context: Context) {
             homeFontSizeSp = homeFont,
             previewMaxLines = previewLines,
             homePreviewTextColor = previewTextColor,
+            fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeight,
             blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
             appLockEnabled = prefs.getBoolean(KEY_APP_LOCK, false),
             autoBackupEnabled = prefs.getBoolean(KEY_AUTO_BACKUP, false),
@@ -104,6 +110,15 @@ class AppPreferences(context: Context) {
     fun setHomePreviewTextColor(color: HomePreviewTextColor) {
         prefs.edit().putString(KEY_HOME_PREVIEW_TEXT_COLOR, color.name).apply()
         _settings.update { it.copy(homePreviewTextColor = color) }
+    }
+
+    fun setFullscreenDaysMaxHeightPx(heightPx: Int) {
+        val clamped = heightPx.coerceIn(
+            MIN_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+            MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX
+        )
+        prefs.edit().putInt(KEY_FULLSCREEN_DAYS_MAX_HEIGHT_PX, clamped).apply()
+        _settings.update { it.copy(fullscreenDaysMaxHeightPx = clamped) }
     }
 
     fun setBlockScreenshots(enabled: Boolean) {
@@ -160,6 +175,11 @@ class AppPreferences(context: Context) {
         const val MIN_PREVIEW_MAX_LINES = 1
         const val MAX_PREVIEW_MAX_LINES = 20
 
+        const val DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX = 1200
+        const val MIN_FULLSCREEN_DAYS_MAX_HEIGHT_PX = 800
+        const val MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX = 4000
+        const val STEP_FULLSCREEN_DAYS_MAX_HEIGHT_PX = 100
+
         private const val PREFS_NAME = "notes_app_prefs"
         private const val KEY_VIEW_MODE = "view_mode"
         private const val KEY_PURE_BLACK_DARK = "pure_black_dark"
@@ -167,6 +187,7 @@ class AppPreferences(context: Context) {
         private const val KEY_HOME_FONT_SIZE = "home_font_size_sp"
         private const val KEY_PREVIEW_MAX_LINES = "preview_max_lines"
         private const val KEY_HOME_PREVIEW_TEXT_COLOR = "home_preview_text_color"
+        private const val KEY_FULLSCREEN_DAYS_MAX_HEIGHT_PX = "fullscreen_days_max_height_px"
         private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
         private const val KEY_APP_LOCK = "app_lock_enabled"
         private const val KEY_AUTO_BACKUP = "auto_backup_enabled"

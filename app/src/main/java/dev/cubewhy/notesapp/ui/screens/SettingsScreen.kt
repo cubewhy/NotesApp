@@ -132,6 +132,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import dev.cubewhy.notesapp.core.HomePreviewTextColor
 import androidx.compose.foundation.ScrollState
+import androidx.compose.material.icons.outlined.AspectRatio
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -506,6 +507,74 @@ fun SettingsScreen(
                 selected = settings.homePreviewTextColor,
                 onSelect = { preferences.setHomePreviewTextColor(it) }
             )
+            SliderSettingRow(
+                icon = Icons.Outlined.AspectRatio,
+                title = stringResource(R.string.settings_fullscreen_days_max_height),
+                valueLabel = stringResource(
+                    R.string.settings_fullscreen_days_max_height_value,
+                    settings.fullscreenDaysMaxHeightPx
+                ),
+                value = settings.fullscreenDaysMaxHeightPx,
+                min = AppPreferences.MIN_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+                max = AppPreferences.MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+                step = AppPreferences.STEP_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+                onValueChange = { preferences.setFullscreenDaysMaxHeightPx(it) },
+                dragPreview = {
+                    val previewWidth = 96.dp
+                    val previewHeight = previewWidth * (settings.fullscreenDaysMaxHeightPx / 1440f)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.BottomCenter,
+                                modifier = Modifier
+                                    .width(previewWidth)
+                                    .height(previewHeight)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color(0x99000000))
+                                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.days_today),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "1440 × ${settings.fullscreenDaysMaxHeightPx} px",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             SettingsSectionHeader(stringResource(R.string.settings_section_security))
@@ -812,6 +881,7 @@ private fun SliderSettingRow(
     value: Int,
     min: Int,
     max: Int,
+    step: Int = 1,
     onValueChange: (Int) -> Unit,
     dragPreview: (@Composable () -> Unit)? = null
 ) {
@@ -883,10 +953,11 @@ private fun SliderSettingRow(
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        val sliderState = remember(min, max) {
+        val safeStep = step.coerceAtLeast(1)
+        val sliderState = remember(min, max, safeStep) {
             androidx.compose.material3.SliderState(
                 value = value.toFloat(),
-                steps = (max - min - 1).coerceAtLeast(0),
+                steps = ((max - min) / safeStep - 1).coerceAtLeast(0),
                 trackRange = min.toFloat()..max.toFloat()
             )
         }
@@ -898,7 +969,8 @@ private fun SliderSettingRow(
                 onValueChange = { raw ->
                     sliderState.value = raw
                     showPreview = true
-                    val snapped = raw.roundToInt().coerceIn(min, max)
+                    val stepIndex = ((raw - min) / safeStep).roundToInt()
+                    val snapped = (min + stepIndex * safeStep).coerceIn(min, max)
                     if (snapped != value) {
                         val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                             HapticFeedbackConstants.SEGMENT_FREQUENT_TICK

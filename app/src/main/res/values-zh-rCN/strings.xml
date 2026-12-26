@@ -150,6 +150,8 @@
     <string name="settings_home_font_size">主页笔记字体大小</string>
     <string name="settings_preview_lines">预览显示行数</string>
     <string name="settings_preview_lines_value">%1$d 行</string>
+    <string name="settings_fullscreen_days_max_height">全屏倒数日导出最大高度</string>
+    <string name="settings_fullscreen_days_max_height_value">%1$d px</string>
     <string name="settings_home_preview_color">主页预览字体颜色</string>
     <string name="settings_home_preview_color_muted">柔和灰（默认）</string>
     <string name="settings_home_preview_color_body">正文主色</string>

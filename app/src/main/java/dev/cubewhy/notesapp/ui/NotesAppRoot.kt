@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -48,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -79,6 +77,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.foundation.rememberScrollState
+import androidx.core.net.toUri
 
 sealed class AppRoute {
     data object Home : AppRoute()
@@ -179,7 +178,7 @@ fun NotesAppRoot(
         if (route !is AppRoute.Home) return@LaunchedEffect
         val pinned = homeNotes.filter { it.isPinned }
         val others = homeNotes.filterNot { it.isPinned }
-        val targetIndex = buildList<String?> {
+        val targetIndex = buildList {
             if (pinned.isNotEmpty()) {
                 add(null)
                 pinned.forEach { add(it.id) }
@@ -342,8 +341,8 @@ fun NotesAppRoot(
         Scaffold(
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             snackbarHost = { SwipeableSnackbarHost(snackbarHostState) }
-        ) { _ ->
-            Box(modifier = Modifier.fillMaxSize()) {
+        ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 if (activeBackProgress > 0f && parentRoute != null) {
                     Box(
                         modifier = Modifier
@@ -402,6 +401,7 @@ fun NotesAppRoot(
                                     editorFontSizeSp = settings.editorFontSizeSp,
                                     homeFontSizeSp = settings.homeFontSizeSp,
                                     previewMaxLines = settings.previewMaxLines,
+                                    fullscreenDaysMaxHeightPx = settings.fullscreenDaysMaxHeightPx,
                                     repository = container.repository,
                                     attachmentStore = container.attachmentStore,
                                     audioPlayback = container.audioPlayback,
@@ -425,19 +425,18 @@ fun NotesAppRoot(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val p = activeBackProgress
-                            if (p > 0f) {
-                                val scale = 1f - p * 0.06f
+                            if (activeBackProgress > 0f) {
+                                val scale = 1f - activeBackProgress * 0.06f
                                 scaleX = scale
                                 scaleY = scale
-                                translationX = p * 48f
-                                shape = RoundedCornerShape(28.dp * p)
+                                translationX = activeBackProgress * 48f
+                                shape = RoundedCornerShape(28.dp * activeBackProgress)
                                 clip = true
                             }
                         }
                         .background(MaterialTheme.colorScheme.background)
                 ) {
-                when (val current = route) {
+                when (route) {
                     AppRoute.Home -> HomeScreen(
                         notes = homeNotes,
                         searchQuery = searchQuery,
@@ -554,26 +553,27 @@ fun NotesAppRoot(
                         onBack = ::popRoute
                     )
 
-                    is AppRoute.Editor -> key(current.note.id) {
+                    is AppRoute.Editor -> key(route.note.id) {
                         EditorScreen(
-                        initialNote = current.note,
-                        isExistingNote = current.isExisting,
+                        initialNote = route.note,
+                        isExistingNote = route.isExisting,
                         editorFontSizeSp = settings.editorFontSizeSp,
                         homeFontSizeSp = settings.homeFontSizeSp,
                         previewMaxLines = settings.previewMaxLines,
+                        fullscreenDaysMaxHeightPx = settings.fullscreenDaysMaxHeightPx,
                         repository = container.repository,
                         attachmentStore = container.attachmentStore,
                         audioPlayback = container.audioPlayback,
                         onSuppressNextLock = onSuppressNextLock,
                         onRemindersChanged = ::syncReminders,
                         onBack = {
-                            if (!current.isExisting) {
-                                pendingScrollNoteId = current.note.id
+                            if (!route.isExisting) {
+                                pendingScrollNoteId = route.note.id
                             }
                             popRoute()
                         },
                         onMovedToTrash = {
-                            val movedId = current.note.id
+                            val movedId = route.note.id
                             popRoute()
                             scope.launch {
                                 val result = snackbarHostState.showSnackbar(
@@ -640,7 +640,7 @@ fun NotesAppRoot(
                         startupUpdateRelease = null
                         onSuppressNextLock()
                         runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
+                            context.startActivity(Intent(Intent.ACTION_VIEW, release.htmlUrl.toUri()))
                         }
                     }
                 ) {

@@ -179,6 +179,7 @@ import androidx.compose.ui.window.DialogProperties
 import dev.cubewhy.notesapp.ui.components.NotePickerScreen
 import dev.cubewhy.notesapp.data.NoteExportPalette
 import dev.cubewhy.notesapp.data.NoteImageExporter
+import dev.cubewhy.notesapp.core.AppPreferences
 
 private val editorPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -196,6 +197,7 @@ fun EditorScreen(
     editorFontSizeSp: Int,
     homeFontSizeSp: Int = editorFontSizeSp,
     previewMaxLines: Int = 4,
+    fullscreenDaysMaxHeightPx: Int = AppPreferences.DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
     repository: NotesRepository,
     attachmentStore: AttachmentStore,
     audioPlayback: AudioPlaybackController,
@@ -536,7 +538,8 @@ fun EditorScreen(
                 note = current,
                 attachmentStore = attachmentStore,
                 palette = palette,
-                editorFontSizeSp = editorFontSizeSp
+                editorFontSizeSp = editorFontSizeSp,
+                fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeightPx
             ).onSuccess {
                 snackbarHostState.showSnackbar(resources.getString(R.string.editor_export_image_success))
             }.onFailure {

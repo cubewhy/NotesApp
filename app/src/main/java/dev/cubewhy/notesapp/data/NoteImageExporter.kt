@@ -34,6 +34,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import dev.cubewhy.notesapp.core.AppPreferences
 
 data class NoteExportPalette(
     val background: Int,
@@ -76,7 +77,6 @@ object NoteImageExporter {
     private const val SCALE = 3f // 480dp * 3 = 1440px
     private const val MAX_EXPORT_HEIGHT_PX = 24_000
     private const val FULLSCREEN_MIN_HEIGHT_PX = 1080
-    private const val FULLSCREEN_MAX_HEIGHT_PX = 2560
 
     fun buildExportFileName(note: NoteDetail): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -94,7 +94,8 @@ object NoteImageExporter {
         note: NoteDetail,
         attachmentStore: AttachmentStore,
         palette: NoteExportPalette,
-        editorFontSizeSp: Int
+        editorFontSizeSp: Int,
+        fullscreenDaysMaxHeightPx: Int = AppPreferences.DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX
     ): Result<Unit> = withContext(Dispatchers.Default) {
         runCatching {
             val bitmap = renderNoteBitmap(
@@ -102,7 +103,8 @@ object NoteImageExporter {
                 note = note,
                 attachmentStore = attachmentStore,
                 palette = palette,
-                editorFontSizeSp = editorFontSizeSp
+                editorFontSizeSp = editorFontSizeSp,
+                fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeightPx
             )
             try {
                 withContext(Dispatchers.IO) {
@@ -123,7 +125,8 @@ object NoteImageExporter {
         note: NoteDetail,
         attachmentStore: AttachmentStore,
         palette: NoteExportPalette,
-        editorFontSizeSp: Int
+        editorFontSizeSp: Int,
+        fullscreenDaysMaxHeightPx: Int
     ): Bitmap {
         val images = note.attachments.filter { it.kind == AttachmentKind.IMAGE }
         val audios = note.attachments.filter { it.kind == AttachmentKind.AUDIO }
@@ -142,7 +145,8 @@ object NoteImageExporter {
                 note = note,
                 daysEntry = note.daysEntries.first(),
                 imageFile = attachmentStore.fileFor(images.first()),
-                palette = palette
+                palette = palette,
+                maxHeightPx = fullscreenDaysMaxHeightPx
             )
         }
 
@@ -162,18 +166,23 @@ object NoteImageExporter {
         note: NoteDetail,
         daysEntry: DaysEntry,
         imageFile: File,
-        palette: NoteExportPalette
+        palette: NoteExportPalette,
+        maxHeightPx: Int
     ): Bitmap {
         val display = DateUtils.resolveDaysDisplay(context.resources, daysEntry.targetEpochDay, daysEntry.mode)
         val titleText = daysEntry.label.trim().ifBlank { note.title.trim() }
 
         val width = EXPORT_WIDTH_PX
-        val sourceBitmap = decodeHighResBitmap(imageFile, width, FULLSCREEN_MAX_HEIGHT_PX)
+        val clampedMaxHeight = maxHeightPx.coerceIn(
+            AppPreferences.MIN_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+            AppPreferences.MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX
+        )
+        val sourceBitmap = decodeHighResBitmap(imageFile, width, clampedMaxHeight)
         val height = if (sourceBitmap != null && sourceBitmap.width > 0 && sourceBitmap.height > 0) {
             val scaledH = (width.toFloat() * sourceBitmap.height / sourceBitmap.width).roundToInt()
-            scaledH.coerceIn(FULLSCREEN_MIN_HEIGHT_PX, FULLSCREEN_MAX_HEIGHT_PX)
+            scaledH.coerceIn(FULLSCREEN_MIN_HEIGHT_PX, clampedMaxHeight)
         } else {
-            1800
+            1800.coerceAtMost(clampedMaxHeight)
         }
 
         val out = createBitmap(width, height, Bitmap.Config.ARGB_8888)

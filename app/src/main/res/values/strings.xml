@@ -150,6 +150,8 @@
     <string name="settings_home_font_size">Home note font size</string>
     <string name="settings_preview_lines">Preview lines</string>
     <string name="settings_preview_lines_value">%1$d lines</string>
+    <string name="settings_fullscreen_days_max_height">Fullscreen countdown max height</string>
+    <string name="settings_fullscreen_days_max_height_value">%1$d px</string>
     <string name="settings_home_preview_color">Preview text color</string>
     <string name="settings_home_preview_color_muted">Muted gray (Default)</string>
     <string name="settings_home_preview_color_body">Primary text</string>

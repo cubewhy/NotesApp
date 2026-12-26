@@ -24,6 +24,7 @@ data class UserSettings(
     val previewMaxLines: Int = AppPreferences.DEFAULT_PREVIEW_MAX_LINES,
     val homePreviewTextColor: HomePreviewTextColor = HomePreviewTextColor.ON_SURFACE_VARIANT,
     val fullscreenDaysMaxHeightPx: Int = AppPreferences.DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+    val exportWatermark: String = AppPreferences.DEFAULT_EXPORT_WATERMARK,
     val blockScreenshots: Boolean = false,
     val appLockEnabled: Boolean = false,
     val autoBackupEnabled: Boolean = false,
@@ -61,6 +62,7 @@ class AppPreferences(context: Context) {
             KEY_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
             DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX
         ).coerceIn(MIN_FULLSCREEN_DAYS_MAX_HEIGHT_PX, MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX)
+        val exportWatermark = prefs.getString(KEY_EXPORT_WATERMARK, DEFAULT_EXPORT_WATERMARK) ?: ""
         return UserSettings(
             viewMode = viewMode,
             pureBlackDark = prefs.getBoolean(KEY_PURE_BLACK_DARK, false),
@@ -69,6 +71,7 @@ class AppPreferences(context: Context) {
             previewMaxLines = previewLines,
             homePreviewTextColor = previewTextColor,
             fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeight,
+            exportWatermark = exportWatermark,
             blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
             appLockEnabled = prefs.getBoolean(KEY_APP_LOCK, false),
             autoBackupEnabled = prefs.getBoolean(KEY_AUTO_BACKUP, false),
@@ -119,6 +122,12 @@ class AppPreferences(context: Context) {
         )
         prefs.edit().putInt(KEY_FULLSCREEN_DAYS_MAX_HEIGHT_PX, clamped).apply()
         _settings.update { it.copy(fullscreenDaysMaxHeightPx = clamped) }
+    }
+
+    fun setExportWatermark(text: String) {
+        val normalized = text.trim()
+        prefs.edit().putString(KEY_EXPORT_WATERMARK, normalized).apply()
+        _settings.update { it.copy(exportWatermark = normalized) }
     }
 
     fun setBlockScreenshots(enabled: Boolean) {
@@ -180,6 +189,8 @@ class AppPreferences(context: Context) {
         const val MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX = 4000
         const val STEP_FULLSCREEN_DAYS_MAX_HEIGHT_PX = 100
 
+        const val DEFAULT_EXPORT_WATERMARK = "github@cubewhy/NotesApp"
+
         private const val PREFS_NAME = "notes_app_prefs"
         private const val KEY_VIEW_MODE = "view_mode"
         private const val KEY_PURE_BLACK_DARK = "pure_black_dark"
@@ -188,6 +199,7 @@ class AppPreferences(context: Context) {
         private const val KEY_PREVIEW_MAX_LINES = "preview_max_lines"
         private const val KEY_HOME_PREVIEW_TEXT_COLOR = "home_preview_text_color"
         private const val KEY_FULLSCREEN_DAYS_MAX_HEIGHT_PX = "fullscreen_days_max_height_px"
+        private const val KEY_EXPORT_WATERMARK = "export_watermark"
         private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
         private const val KEY_APP_LOCK = "app_lock_enabled"
         private const val KEY_AUTO_BACKUP = "auto_backup_enabled"

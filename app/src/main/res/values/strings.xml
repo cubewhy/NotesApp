@@ -152,6 +152,11 @@
     <string name="settings_preview_lines_value">%1$d lines</string>
     <string name="settings_fullscreen_days_max_height">Fullscreen countdown max height</string>
     <string name="settings_fullscreen_days_max_height_value">%1$d px</string>
+    <string name="settings_export_watermark">Export image watermark</string>
+    <string name="settings_export_watermark_disabled">None (disabled)</string>
+    <string name="settings_export_watermark_hint">Watermark text</string>
+    <string name="settings_export_watermark_desc">Shown unobtrusively once per exported image. Leave empty to disable.</string>
+    <string name="settings_export_watermark_clear">Clear</string>
     <string name="settings_home_preview_color">Preview text color</string>
     <string name="settings_home_preview_color_muted">Muted gray (Default)</string>
     <string name="settings_home_preview_color_body">Primary text</string>

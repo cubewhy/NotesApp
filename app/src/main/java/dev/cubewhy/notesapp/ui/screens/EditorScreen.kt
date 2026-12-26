@@ -198,6 +198,7 @@ fun EditorScreen(
     homeFontSizeSp: Int = editorFontSizeSp,
     previewMaxLines: Int = 4,
     fullscreenDaysMaxHeightPx: Int = AppPreferences.DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+    exportWatermark: String = AppPreferences.DEFAULT_EXPORT_WATERMARK,
     repository: NotesRepository,
     attachmentStore: AttachmentStore,
     audioPlayback: AudioPlaybackController,
@@ -539,7 +540,8 @@ fun EditorScreen(
                 attachmentStore = attachmentStore,
                 palette = palette,
                 editorFontSizeSp = editorFontSizeSp,
-                fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeightPx
+                fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeightPx,
+                watermarkText = exportWatermark
             ).onSuccess {
                 snackbarHostState.showSnackbar(resources.getString(R.string.editor_export_image_success))
             }.onFailure {

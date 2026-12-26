@@ -161,6 +161,7 @@ fun SettingsScreen(
     var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     var showPasswordDialog by remember { mutableStateOf(false) }
+    var showWatermarkDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var showImportPasswordDialog by remember { mutableStateOf(false) }
     var showImportConfirmDialog by remember { mutableStateOf(false) }
@@ -575,6 +576,14 @@ fun SettingsScreen(
                     }
                 }
             )
+            ActionSettingRow(
+                icon = Icons.Outlined.TextFields,
+                title = stringResource(R.string.settings_export_watermark),
+                subtitle = settings.exportWatermark.ifBlank {
+                    stringResource(R.string.settings_export_watermark_disabled)
+                },
+                onClick = { showWatermarkDialog = true }
+            )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             SettingsSectionHeader(stringResource(R.string.settings_section_security))
@@ -748,6 +757,57 @@ fun SettingsScreen(
                 showPasswordDialog = false
             },
             onDismiss = { showPasswordDialog = false }
+        )
+    }
+
+    if (showWatermarkDialog) {
+        var draft by remember(settings.exportWatermark) { mutableStateOf(settings.exportWatermark) }
+        AlertDialog(
+            onDismissRequest = { showWatermarkDialog = false },
+            title = { Text(stringResource(R.string.settings_export_watermark)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        placeholder = { Text(stringResource(R.string.settings_export_watermark_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_export_watermark_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        preferences.setExportWatermark(draft)
+                        showWatermarkDialog = false
+                    }
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (draft.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                preferences.setExportWatermark("")
+                                showWatermarkDialog = false
+                            }
+                        ) {
+                            Text(stringResource(R.string.settings_export_watermark_clear))
+                        }
+                    }
+                    TextButton(onClick = { showWatermarkDialog = false }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                }
+            }
         )
     }
 

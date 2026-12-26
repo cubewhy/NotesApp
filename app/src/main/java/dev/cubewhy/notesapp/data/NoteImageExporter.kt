@@ -95,7 +95,8 @@ object NoteImageExporter {
         attachmentStore: AttachmentStore,
         palette: NoteExportPalette,
         editorFontSizeSp: Int,
-        fullscreenDaysMaxHeightPx: Int = AppPreferences.DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX
+        fullscreenDaysMaxHeightPx: Int = AppPreferences.DEFAULT_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
+        watermarkText: String = AppPreferences.DEFAULT_EXPORT_WATERMARK
     ): Result<Unit> = withContext(Dispatchers.Default) {
         runCatching {
             val bitmap = renderNoteBitmap(
@@ -104,7 +105,8 @@ object NoteImageExporter {
                 attachmentStore = attachmentStore,
                 palette = palette,
                 editorFontSizeSp = editorFontSizeSp,
-                fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeightPx
+                fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeightPx,
+                watermarkText = watermarkText
             )
             try {
                 withContext(Dispatchers.IO) {
@@ -126,7 +128,8 @@ object NoteImageExporter {
         attachmentStore: AttachmentStore,
         palette: NoteExportPalette,
         editorFontSizeSp: Int,
-        fullscreenDaysMaxHeightPx: Int
+        fullscreenDaysMaxHeightPx: Int,
+        watermarkText: String
     ): Bitmap {
         val images = note.attachments.filter { it.kind == AttachmentKind.IMAGE }
         val audios = note.attachments.filter { it.kind == AttachmentKind.AUDIO }
@@ -146,7 +149,8 @@ object NoteImageExporter {
                 daysEntry = note.daysEntries.first(),
                 imageFile = attachmentStore.fileFor(images.first()),
                 palette = palette,
-                maxHeightPx = fullscreenDaysMaxHeightPx
+                maxHeightPx = fullscreenDaysMaxHeightPx,
+                watermarkText = watermarkText
             )
         }
 
@@ -157,7 +161,8 @@ object NoteImageExporter {
             audios = audios,
             attachmentStore = attachmentStore,
             palette = palette,
-            editorFontSizeSp = editorFontSizeSp
+            editorFontSizeSp = editorFontSizeSp,
+            watermarkText = watermarkText
         )
     }
 
@@ -167,7 +172,8 @@ object NoteImageExporter {
         daysEntry: DaysEntry,
         imageFile: File,
         palette: NoteExportPalette,
-        maxHeightPx: Int
+        maxHeightPx: Int,
+        watermarkText: String
     ): Bitmap {
         val display = DateUtils.resolveDaysDisplay(context.resources, daysEntry.targetEpochDay, daysEntry.mode)
         val titleText = daysEntry.label.trim().ifBlank { note.title.trim() }
@@ -177,10 +183,11 @@ object NoteImageExporter {
             AppPreferences.MIN_FULLSCREEN_DAYS_MAX_HEIGHT_PX,
             AppPreferences.MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX
         )
+        val minHeight = min(FULLSCREEN_MIN_HEIGHT_PX, clampedMaxHeight)
         val sourceBitmap = decodeHighResBitmap(imageFile, width, clampedMaxHeight)
         val height = if (sourceBitmap != null && sourceBitmap.width > 0 && sourceBitmap.height > 0) {
             val scaledH = (width.toFloat() * sourceBitmap.height / sourceBitmap.width).roundToInt()
-            scaledH.coerceIn(FULLSCREEN_MIN_HEIGHT_PX, clampedMaxHeight)
+            scaledH.coerceIn(minHeight, clampedMaxHeight)
         } else {
             1800.coerceAtMost(clampedMaxHeight)
         }
@@ -245,6 +252,22 @@ object NoteImageExporter {
         y += primaryLayout.height + lineGap
         drawLayout(canvas, secondaryLayout, padH, y)
 
+        val trimmedWatermark = watermarkText.trim()
+        if (trimmedWatermark.isNotEmpty()) {
+            val wmPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x80FFFFFF.toInt()
+                textSize = sp(11f)
+                setShadowLayer(dp(2f), 0f, dp(1f), 0x66000000)
+            }
+            val wmWidth = wmPaint.measureText(trimmedWatermark)
+            val wmMarginX = dp(16f)
+            val wmMarginY = dp(10f)
+            val fm = wmPaint.fontMetrics
+            val wmX = (width - wmMarginX - wmWidth).coerceAtLeast(wmMarginX)
+            val wmY = height - wmMarginY - fm.descent
+            canvas.drawText(trimmedWatermark, wmX, wmY, wmPaint)
+        }
+
         return out
     }
 
@@ -260,7 +283,8 @@ object NoteImageExporter {
         audios: List<NoteAttachment>,
         attachmentStore: AttachmentStore,
         palette: NoteExportPalette,
-        editorFontSizeSp: Int
+        editorFontSizeSp: Int,
+        watermarkText: String
     ): Bitmap {
         val pagePadH = dp(24f)
         val pagePadTop = dp(28f)
@@ -318,9 +342,25 @@ object NoteImageExporter {
                 blocks += buildBodyBlock(trimmedBody, contentWidth, palette, editorFontSizeSp)
             }
 
+            val trimmedWatermark = watermarkText.trim()
+            val wmPaint = if (trimmedWatermark.isNotEmpty()) {
+                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = (palette.onSurfaceVariant and 0x00FFFFFF) or (0x73 shl 24)
+                    textSize = sp(11f)
+                }
+            } else {
+                null
+            }
+            val wmExtraHeight = if (wmPaint != null) {
+                val fm = wmPaint.fontMetrics
+                dp(16f) + (fm.descent - fm.ascent)
+            } else {
+                0f
+            }
+
             val totalBlocksHeight = blocks.sumOf { it.height.toDouble() }.toFloat() +
                 max(0, blocks.size - 1) * blockGap
-            val rawHeight = ceil((pagePadTop + totalBlocksHeight + pagePadBottom).toDouble()).toInt()
+            val rawHeight = ceil((pagePadTop + totalBlocksHeight + wmExtraHeight + pagePadBottom).toDouble()).toInt()
             val finalHeight = rawHeight.coerceIn(dp(240f).roundToInt(), MAX_EXPORT_HEIGHT_PX)
 
             val out = createBitmap(EXPORT_WIDTH_PX, finalHeight, Bitmap.Config.ARGB_8888)
@@ -338,6 +378,13 @@ object NoteImageExporter {
                 if (index < blocks.lastIndex) {
                     y += blockGap
                 }
+            }
+
+            if (wmPaint != null) {
+                val wmWidth = wmPaint.measureText(trimmedWatermark)
+                val wmX = (EXPORT_WIDTH_PX - pagePadH - wmWidth).coerceAtLeast(pagePadH)
+                val wmY = finalHeight - pagePadBottom - wmPaint.fontMetrics.descent
+                canvas.drawText(trimmedWatermark, wmX, wmY, wmPaint)
             }
             return out
         } finally {

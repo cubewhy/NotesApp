@@ -107,6 +107,8 @@ fun NotesAppRoot(
     val homeListState = rememberLazyListState()
     val homeGridState = rememberLazyStaggeredGridState()
     val settingsScrollState = rememberScrollState()
+    val heatmapListState = rememberLazyListState()
+    val heatmapGridScrollState = rememberScrollState()
 
     val settings by container.preferences.settings.collectAsState()
     val dataVersion by container.repository.dataVersion.collectAsState()
@@ -118,8 +120,10 @@ fun NotesAppRoot(
     var heatmapMetric by remember { mutableStateOf(HeatmapMetric.CREATED) }
     var heatmapSelectedYear by remember { mutableStateOf<Int?>(null) }
     var heatmapSelectedEpochDay by remember { mutableStateOf<Long?>(null) }
+    var heatmapAutoScrollToEnd by remember { mutableStateOf(true) }
 
     var homeNotes by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
+    var heatmapNotes by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
     var trashNotes by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
     var homeSelectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var trashSelectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -208,6 +212,7 @@ fun NotesAppRoot(
     }
 
     LaunchedEffect(dataVersion) {
+        heatmapNotes = container.repository.getActiveNotes()
         trashNotes = container.repository.getTrashNotes()
         val validIds = trashNotes.map { it.id }.toSet()
         trashSelectedIds = trashSelectedIds.intersect(validIds)
@@ -436,11 +441,14 @@ fun NotesAppRoot(
                             }
 
                             AppRoute.Heatmap -> HeatmapScreen(
-                                repository = container.repository,
-                                dataVersion = dataVersion,
+                                notes = heatmapNotes,
                                 homeFontSizeSp = settings.homeFontSizeSp,
                                 previewMaxLines = settings.previewMaxLines,
                                 homePreviewTextColor = settings.homePreviewTextColor,
+                                listState = heatmapListState,
+                                gridScrollState = heatmapGridScrollState,
+                                autoScrollToEnd = false,
+                                onAutoScrollConsumed = {},
                                 metric = heatmapMetric,
                                 selectedYear = heatmapSelectedYear,
                                 selectedEpochDay = heatmapSelectedEpochDay,
@@ -530,16 +538,22 @@ fun NotesAppRoot(
                     )
 
                     AppRoute.Heatmap -> HeatmapScreen(
-                        repository = container.repository,
-                        dataVersion = dataVersion,
+                        notes = heatmapNotes,
                         homeFontSizeSp = settings.homeFontSizeSp,
                         previewMaxLines = settings.previewMaxLines,
                         homePreviewTextColor = settings.homePreviewTextColor,
+                        listState = heatmapListState,
+                        gridScrollState = heatmapGridScrollState,
+                        autoScrollToEnd = heatmapAutoScrollToEnd,
+                        onAutoScrollConsumed = { heatmapAutoScrollToEnd = false },
                         metric = heatmapMetric,
                         selectedYear = heatmapSelectedYear,
                         selectedEpochDay = heatmapSelectedEpochDay,
                         onMetricChange = { heatmapMetric = it },
-                        onSelectedYearChange = { heatmapSelectedYear = it },
+                        onSelectedYearChange = {
+                            heatmapSelectedYear = it
+                            heatmapAutoScrollToEnd = true
+                        },
                         onSelectedEpochDayChange = { heatmapSelectedEpochDay = it },
                         onNoteClick = ::openExistingNote,
                         onBack = ::popRoute,

@@ -5,9 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,9 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -45,14 +46,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,7 +66,6 @@ import dev.cubewhy.notesapp.core.DateUtils
 import dev.cubewhy.notesapp.core.HomePreviewTextColor
 import dev.cubewhy.notesapp.data.NoteAttachment
 import dev.cubewhy.notesapp.data.NoteSummary
-import dev.cubewhy.notesapp.data.NotesRepository
 import dev.cubewhy.notesapp.ui.components.EmptyState
 import dev.cubewhy.notesapp.ui.components.NoteSummaryCard
 import java.io.File
@@ -93,11 +96,14 @@ private data class HeatmapGridData(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HeatmapScreen(
-    repository: NotesRepository,
-    dataVersion: Long,
+    notes: List<NoteSummary>,
     homeFontSizeSp: Int,
     previewMaxLines: Int,
     homePreviewTextColor: HomePreviewTextColor,
+    listState: LazyListState,
+    gridScrollState: ScrollState,
+    autoScrollToEnd: Boolean,
+    onAutoScrollConsumed: () -> Unit,
     metric: HeatmapMetric,
     selectedYear: Int?,
     selectedEpochDay: Long?,
@@ -108,17 +114,11 @@ fun HeatmapScreen(
     onBack: () -> Unit,
     resolveAttachmentFile: (NoteAttachment) -> File
 ) {
-    var allNotes by remember { mutableStateOf<List<NoteSummary>>(emptyList()) }
-
-    LaunchedEffect(dataVersion) {
-        allNotes = repository.getActiveNotes()
-    }
-
     val todayEpochDay = remember { DateUtils.todayEpochDay() }
     val currentYear = remember(todayEpochDay) { DateUtils.dateFromEpochDay(todayEpochDay).year }
 
-    val availableYears = remember(allNotes, metric, currentYear) {
-        val years = allNotes.map { note ->
+    val availableYears = remember(notes, metric, currentYear) {
+        val years = notes.map { note ->
             val ts = if (metric == HeatmapMetric.CREATED) note.createdAt else note.updatedAt
             DateUtils.dateFromEpochDay(DateUtils.epochDayFromMillis(ts)).year
         }.toMutableSet()
@@ -132,8 +132,8 @@ fun HeatmapScreen(
         }
     }
 
-    val notesByEpochDay = remember(allNotes, metric) {
-        allNotes.groupBy { note ->
+    val notesByEpochDay = remember(notes, metric) {
+        notes.groupBy { note ->
             val ts = if (metric == HeatmapMetric.CREATED) note.createdAt else note.updatedAt
             DateUtils.epochDayFromMillis(ts)
         }
@@ -167,6 +167,7 @@ fun HeatmapScreen(
         }
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(
                 start = 14.dp,
                 end = 14.dp,
@@ -259,6 +260,9 @@ fun HeatmapScreen(
             item(key = "heatmap_card") {
                 HeatmapGridCard(
                     gridData = gridData,
+                    scrollState = gridScrollState,
+                    autoScrollToEnd = autoScrollToEnd,
+                    onAutoScrollConsumed = onAutoScrollConsumed,
                     selectedEpochDay = selectedEpochDay,
                     onSelectDay = { epochDay ->
                         onSelectedEpochDayChange(if (selectedEpochDay == epochDay) null else epochDay)
@@ -378,17 +382,22 @@ private fun HeatmapStatCard(
 @Composable
 private fun HeatmapGridCard(
     gridData: HeatmapGridData,
+    scrollState: ScrollState,
+    autoScrollToEnd: Boolean,
+    onAutoScrollConsumed: () -> Unit,
     selectedEpochDay: Long?,
     onSelectDay: (Long) -> Unit
 ) {
     val cellSize = 14.dp
     val cellGap = 3.dp
     val columnStep = cellSize + cellGap
-    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
 
-    // Scroll to the most recent week whenever the grid changes.
-    LaunchedEffect(gridData) {
-        scrollState.scrollTo(scrollState.maxValue)
+    LaunchedEffect(autoScrollToEnd, gridData) {
+        if (autoScrollToEnd) {
+            scrollState.scrollTo(scrollState.maxValue)
+            onAutoScrollConsumed()
+        }
     }
 
     val weekdayLabels = remember {
@@ -404,6 +413,17 @@ private fun HeatmapGridCard(
             ""
         )
     }
+
+    val levelColors = listOf(
+        heatmapLevelColor(0),
+        heatmapLevelColor(1),
+        heatmapLevelColor(2),
+        heatmapLevelColor(3),
+        heatmapLevelColor(4)
+    )
+    val selectedBorderColor = MaterialTheme.colorScheme.onSurface
+    val gridWidth = if (gridData.weeks.isEmpty()) 0.dp else columnStep * gridData.weeks.size - cellGap
+    val gridHeight = cellSize * 7 + cellGap * 6
 
     Card(
         colors = CardDefaults.cardColors(
@@ -466,35 +486,52 @@ private fun HeatmapGridCard(
 
                     Spacer(Modifier.height(2.dp))
 
-                    // 7-row x N-week grid
-                    Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
-                        gridData.weeks.forEach { week ->
-                            Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
-                                week.forEach { cell ->
-                                    if (!cell.inRange) {
-                                        Spacer(Modifier.size(cellSize))
-                                    } else {
-                                        val isSelected = selectedEpochDay == cell.epochDay
-                                        val fillColor = heatmapLevelColor(cell.level)
-                                        Box(
-                                            modifier = Modifier
-                                                .size(cellSize)
-                                                .clip(RoundedCornerShape(3.dp))
-                                                .background(fillColor)
-                                                .then(
-                                                    if (isSelected) {
-                                                        Modifier.border(
-                                                            width = 1.5.dp,
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            shape = RoundedCornerShape(3.dp)
-                                                        )
-                                                    } else {
-                                                        Modifier
-                                                    }
-                                                )
-                                                .clickable { onSelectDay(cell.epochDay) }
-                                        )
+                    // Single Canvas for the 7 x N grid to avoid hundreds of layout nodes
+                    Canvas(
+                        modifier = Modifier
+                            .width(gridWidth)
+                            .height(gridHeight)
+                            .pointerInput(gridData, onSelectDay) {
+                                detectTapGestures { offset ->
+                                    val stepPx = with(density) { columnStep.toPx() }
+                                    val weekIdx = (offset.x / stepPx).toInt()
+                                    val dayIdx = (offset.y / stepPx).toInt()
+                                    if (weekIdx in gridData.weeks.indices && dayIdx in 0..6) {
+                                        val cell = gridData.weeks[weekIdx][dayIdx]
+                                        if (cell.inRange) {
+                                            onSelectDay(cell.epochDay)
+                                        }
                                     }
+                                }
+                            }
+                    ) {
+                        val cellPx = cellSize.toPx()
+                        val stepPx = columnStep.toPx()
+                        val cornerPx = 3.dp.toPx()
+                        val cornerRadius = CornerRadius(cornerPx, cornerPx)
+                        val borderPx = 1.5.dp.toPx()
+                        val cellRectSize = Size(cellPx, cellPx)
+                        val borderRectSize = Size(cellPx - borderPx, cellPx - borderPx)
+
+                        gridData.weeks.forEachIndexed { w, week ->
+                            val x = w * stepPx
+                            week.forEachIndexed { d, cell ->
+                                if (!cell.inRange) return@forEachIndexed
+                                val y = d * stepPx
+                                drawRoundRect(
+                                    color = levelColors[cell.level.coerceIn(0, 4)],
+                                    topLeft = Offset(x, y),
+                                    size = cellRectSize,
+                                    cornerRadius = cornerRadius
+                                )
+                                if (selectedEpochDay == cell.epochDay) {
+                                    drawRoundRect(
+                                        color = selectedBorderColor,
+                                        topLeft = Offset(x + borderPx / 2f, y + borderPx / 2f),
+                                        size = borderRectSize,
+                                        cornerRadius = cornerRadius,
+                                        style = Stroke(width = borderPx)
+                                    )
                                 }
                             }
                         }
@@ -515,12 +552,12 @@ private fun HeatmapGridCard(
                 )
                 Spacer(Modifier.width(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (level in 0..4) {
+                    levelColors.forEach { color ->
                         Box(
                             modifier = Modifier
                                 .size(11.dp)
                                 .clip(RoundedCornerShape(2.5.dp))
-                                .background(heatmapLevelColor(level))
+                                .background(color)
                         )
                     }
                 }

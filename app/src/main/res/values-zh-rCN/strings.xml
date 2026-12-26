@@ -3,6 +3,7 @@
 
     <!-- Navigation / Drawer -->
     <string name="nav_notes">笔记</string>
+    <string name="nav_heatmap">热力图</string>
     <string name="nav_trash">回收站</string>
     <string name="nav_settings">设置</string>
     <string name="nav_about">关于</string>
@@ -257,6 +258,21 @@
     <string name="editor_ref_in_trash">位于回收站</string>
     <string name="editor_ref_untitled">无标题笔记</string>
     <string name="editor_ref_remove">移除引用</string>
+
+    <!-- Heatmap -->
+    <string name="heatmap_metric_created">按创建日期</string>
+    <string name="heatmap_metric_updated">按更新日期</string>
+    <string name="heatmap_past_year">过去一年</string>
+    <string name="heatmap_stat_notes">笔记数</string>
+    <string name="heatmap_stat_active_days">活跃天数</string>
+    <string name="heatmap_stat_current_streak">当前连续</string>
+    <string name="heatmap_stat_longest_streak">最长连续</string>
+    <string name="heatmap_legend_less">少</string>
+    <string name="heatmap_legend_more">多</string>
+    <string name="heatmap_tap_hint">点击任意方格查看当天的笔记。</string>
+    <string name="heatmap_day_summary">%1$s · %2$d 条笔记</string>
+    <string name="heatmap_no_notes_on_day">当天没有笔记</string>
+    <string name="heatmap_no_notes_on_day_subtitle">点击有颜色的方格即可查看对应日期的笔记。</string>
 
     <!-- About -->
     <string name="about_version">版本 %1$s</string>

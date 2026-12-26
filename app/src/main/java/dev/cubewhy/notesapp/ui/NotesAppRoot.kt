@@ -78,9 +78,12 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.foundation.rememberScrollState
 import androidx.core.net.toUri
+import androidx.compose.material.icons.outlined.GridOn
+import dev.cubewhy.notesapp.ui.screens.HeatmapScreen
 
 sealed class AppRoute {
     data object Home : AppRoute()
+    data object Heatmap : AppRoute()
     data object Trash : AppRoute()
     data object Settings : AppRoute()
     data object About : AppRoute()
@@ -311,6 +314,17 @@ fun NotesAppRoot(
                     },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
+                NavigationDrawerItem(
+                    icon = { Icon(Icons.Outlined.GridOn, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_heatmap)) },
+                    selected = route is AppRoute.Heatmap,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        replaceRoot(AppRoute.Home)
+                        navigateTo(AppRoute.Heatmap)
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
                 val deleteIcon = if (trashNotes.isEmpty()) Icons.Outlined.DeleteOutline else Icons.Default.Delete
                 NavigationDrawerItem(
                     icon = { Icon(deleteIcon, contentDescription = null) },
@@ -417,6 +431,17 @@ fun NotesAppRoot(
                                 )
                             }
 
+                            AppRoute.Heatmap -> HeatmapScreen(
+                                repository = container.repository,
+                                dataVersion = dataVersion,
+                                homeFontSizeSp = settings.homeFontSizeSp,
+                                previewMaxLines = settings.previewMaxLines,
+                                homePreviewTextColor = settings.homePreviewTextColor,
+                                onNoteClick = {},
+                                onBack = {},
+                                resolveAttachmentFile = container.attachmentStore::fileFor
+                            )
+
                             else -> Unit
                         }
                     }
@@ -491,6 +516,17 @@ fun NotesAppRoot(
                                 )
                             }
                         },
+                        resolveAttachmentFile = container.attachmentStore::fileFor
+                    )
+
+                    AppRoute.Heatmap -> HeatmapScreen(
+                        repository = container.repository,
+                        dataVersion = dataVersion,
+                        homeFontSizeSp = settings.homeFontSizeSp,
+                        previewMaxLines = settings.previewMaxLines,
+                        homePreviewTextColor = settings.homePreviewTextColor,
+                        onNoteClick = ::openExistingNote,
+                        onBack = ::popRoute,
                         resolveAttachmentFile = container.attachmentStore::fileFor
                     )
 

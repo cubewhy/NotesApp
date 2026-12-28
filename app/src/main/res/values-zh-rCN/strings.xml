@@ -86,6 +86,8 @@
     <string name="editor_import_failed">导入附件失败</string>
     <string name="editor_share_chooser">分享笔记</string>
     <string name="editor_export_image">导出为图片</string>
+    <string name="editor_share_image">分享图片</string>
+    <string name="editor_share_image_title">分享图片</string>
     <string name="editor_export_image_success">图片已导出</string>
     <string name="editor_export_image_failed">导出图片失败</string>
     <string name="editor_mic_permission_denied">录制语音需要麦克风权限。</string>

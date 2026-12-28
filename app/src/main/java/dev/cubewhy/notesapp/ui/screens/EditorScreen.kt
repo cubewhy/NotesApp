@@ -1,6 +1,8 @@
 package dev.cubewhy.notesapp.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -544,6 +546,54 @@ fun EditorScreen(
                 watermarkText = exportWatermark
             ).onSuccess {
                 snackbarHostState.showSnackbar(resources.getString(R.string.editor_export_image_success))
+            }.onFailure {
+                snackbarHostState.showSnackbar(resources.getString(R.string.editor_export_image_failed))
+            }
+        }
+    }
+
+    val shareImageTitle = stringResource(R.string.editor_share_image_title)
+
+    fun shareNoteImage() {
+        val current = history.currentNote
+        val palette = NoteExportPalette.fromColorScheme(exportColorScheme)
+
+        scope.launch {
+            val shareDir = File(context.cacheDir, "shares").apply { mkdirs() }
+            val imageFile = File(shareDir, "note_${System.currentTimeMillis()}.png")
+
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                imageFile
+            )
+
+            NoteImageExporter.exportToUri(
+                context = context,
+                targetUri = contentUri,
+                note = current,
+                attachmentStore = attachmentStore,
+                palette = palette,
+                editorFontSizeSp = editorFontSizeSp,
+                fullscreenDaysMaxHeightPx = fullscreenDaysMaxHeightPx,
+                watermarkText = exportWatermark
+            ).onSuccess {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                    clipData = ClipData.newUri(
+                        context.contentResolver,
+                        shareImageTitle,
+                        contentUri
+                    )
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(shareIntent, shareImageTitle).apply {
+                    if (context !is Activity) {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                context.startActivity(chooser)
             }.onFailure {
                 snackbarHostState.showSnackbar(resources.getString(R.string.editor_export_image_failed))
             }
@@ -1461,6 +1511,15 @@ fun EditorScreen(
                     onClick = {
                         showMenuSheet = false
                         shareCurrentNote()
+                    }
+                )
+                SheetActionRow(
+                    icon = Icons.Outlined.Image,
+                    label = stringResource(R.string.editor_share_image),
+                    onClick = {
+                        showMenuSheet = false
+                        onSuppressNextLock()
+                        shareNoteImage()
                     }
                 )
                 SheetActionRow(

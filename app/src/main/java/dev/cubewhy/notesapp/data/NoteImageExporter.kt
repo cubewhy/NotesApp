@@ -35,6 +35,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import dev.cubewhy.notesapp.core.AppPreferences
+import androidx.core.graphics.withTranslation
+import androidx.core.graphics.withClip
 
 data class NoteExportPalette(
     val background: Int,
@@ -189,7 +191,7 @@ object NoteImageExporter {
         }
         val hasImage = sourceBitmap != null && sourceBitmap.width > 0 && sourceBitmap.height > 0
         val height = if (hasImage) {
-            val scaledH = (width.toFloat() * sourceBitmap!!.height / sourceBitmap.width).roundToInt()
+            val scaledH = (width.toFloat() * sourceBitmap.height / sourceBitmap.width).roundToInt()
             scaledH.coerceIn(minHeight, clampedMaxHeight)
         } else {
             1800.coerceAtMost(clampedMaxHeight)
@@ -377,10 +379,9 @@ object NoteImageExporter {
             var y = pagePadTop
             blocks.forEachIndexed { index, block ->
                 if (y >= finalHeight) return@forEachIndexed
-                canvas.save()
-                canvas.translate(pagePadH, 0f)
-                block.draw(canvas, y)
-                canvas.restore()
+                canvas.withTranslation(pagePadH, 0f) {
+                    block.draw(this, y)
+                }
                 y += block.height
                 if (index < blocks.lastIndex) {
                     y += blockGap
@@ -553,7 +554,7 @@ object NoteImageExporter {
             item to buildLayout(item.text.trim(), paint, textWidth)
         }
 
-        val rowsHeight = layouts.sumOf { (_, layout) -> max(boxSize, layout.height.toFloat()).toDouble() }.toFloat() +
+        val rowsHeight = layouts.sumOf { [_, layout] -> max(boxSize, layout.height.toFloat()).toDouble() }.toFloat() +
             max(0, layouts.size - 1) * itemGap
         val cardHeight = cardPadV * 2f + rowsHeight
 
@@ -585,7 +586,7 @@ object NoteImageExporter {
                 canvas.drawRoundRect(cardRect, dp(16f), dp(16f), cardPaint)
 
                 var y = top + cardPadV
-                layouts.forEachIndexed { idx, (item, layout) ->
+                layouts.forEachIndexed { idx, [item, layout] ->
                     val rowHeight = max(boxSize, layout.height.toFloat())
                     val boxTop = y + (min(layout.getLineBottom(0).toFloat(), rowHeight) - boxSize) / 2f
                     val boxRect = RectF(cardPadH, boxTop, cardPadH + boxSize, boxTop + boxSize)
@@ -627,10 +628,9 @@ object NoteImageExporter {
                 val clipPath = Path().apply {
                     addRoundRect(rect, radius, radius, Path.Direction.CW)
                 }
-                canvas.save()
-                canvas.clipPath(clipPath)
-                drawBitmapCenterCrop(canvas, bitmap, rect)
-                canvas.restore()
+                canvas.withClip(clipPath) {
+                    drawBitmapCenterCrop(this, bitmap, rect)
+                }
             }
         }
     }
@@ -792,10 +792,9 @@ object NoteImageExporter {
         .build()
 
     private fun drawLayout(canvas: Canvas, layout: StaticLayout, x: Float, y: Float) {
-        canvas.save()
-        canvas.translate(x, y)
-        layout.draw(canvas)
-        canvas.restore()
+        canvas.withTranslation(x, y) {
+            layout.draw(this)
+        }
     }
 
     private fun drawBitmapCenterCrop(canvas: Canvas, bitmap: Bitmap, dst: RectF) {
@@ -810,10 +809,9 @@ object NoteImageExporter {
             postTranslate(dx, dy)
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.save()
-        canvas.clipRect(dst)
-        canvas.drawBitmap(bitmap, matrix, paint)
-        canvas.restore()
+        canvas.withClip(dst) {
+            drawBitmap(bitmap, matrix, paint)
+        }
     }
 
     private fun drawTintedDrawable(

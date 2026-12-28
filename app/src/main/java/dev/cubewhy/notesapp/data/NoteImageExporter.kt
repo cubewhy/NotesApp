@@ -136,7 +136,7 @@ object NoteImageExporter {
         val nonBlankTodos = note.todoItems.filter { it.text.isNotBlank() }
 
         val isFullscreenDays = note.daysEntries.size == 1 &&
-            images.size == 1 &&
+            images.size <= 1 && // 0 or 1
             nonBlankTodos.isEmpty() &&
             audios.isEmpty() &&
             note.references.isEmpty() &&
@@ -147,7 +147,7 @@ object NoteImageExporter {
                 context = context,
                 note = note,
                 daysEntry = note.daysEntries.first(),
-                imageFile = attachmentStore.fileFor(images.first()),
+                imageFile = if (images.isNotEmpty()) attachmentStore.fileFor(images.first()) else null,
                 palette = palette,
                 maxHeightPx = fullscreenDaysMaxHeightPx,
                 watermarkText = watermarkText
@@ -170,7 +170,7 @@ object NoteImageExporter {
         context: Context,
         note: NoteDetail,
         daysEntry: DaysEntry,
-        imageFile: File,
+        imageFile: File?,
         palette: NoteExportPalette,
         maxHeightPx: Int,
         watermarkText: String
@@ -184,9 +184,12 @@ object NoteImageExporter {
             AppPreferences.MAX_FULLSCREEN_DAYS_MAX_HEIGHT_PX
         )
         val minHeight = min(FULLSCREEN_MIN_HEIGHT_PX, clampedMaxHeight)
-        val sourceBitmap = decodeHighResBitmap(imageFile, width, clampedMaxHeight)
-        val height = if (sourceBitmap != null && sourceBitmap.width > 0 && sourceBitmap.height > 0) {
-            val scaledH = (width.toFloat() * sourceBitmap.height / sourceBitmap.width).roundToInt()
+        val sourceBitmap = imageFile?.let { file ->
+            decodeHighResBitmap(file, width, clampedMaxHeight)
+        }
+        val hasImage = sourceBitmap != null && sourceBitmap.width > 0 && sourceBitmap.height > 0
+        val height = if (hasImage) {
+            val scaledH = (width.toFloat() * sourceBitmap!!.height / sourceBitmap.width).roundToInt()
             scaledH.coerceIn(minHeight, clampedMaxHeight)
         } else {
             1800.coerceAtMost(clampedMaxHeight)
@@ -206,17 +209,17 @@ object NoteImageExporter {
         val maxTextWidth = (width - padH * 2).toInt().coerceAtLeast(1)
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xE6FFFFFF.toInt()
+            color = palette.onSurface
             textSize = sp(18f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
         val primaryPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFFFFF.toInt()
+            color = palette.onSurface
             textSize = sp(34f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val secondaryPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xCCFFFFFF.toInt()
+            color = palette.onSurfaceVariant
             textSize = sp(15f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
@@ -230,20 +233,24 @@ object NoteImageExporter {
         val secondaryLayout = buildLayout(display.secondaryText, secondaryPaint, maxTextWidth, Layout.Alignment.ALIGN_CENTER)
 
         val lineGap = dp(4f)
-        var overlayContentHeight = primaryLayout.height + lineGap + secondaryLayout.height
+        var contentHeight = primaryLayout.height + lineGap + secondaryLayout.height
         if (titleLayout != null) {
-            overlayContentHeight += titleLayout.height + lineGap
+            contentHeight += titleLayout.height + lineGap
         }
-        val overlayHeight = overlayContentHeight + padV * 2f
-        val overlayTop = height - overlayHeight
 
-        val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x99000000.toInt()
-            style = Paint.Style.FILL
+        var y = if (hasImage) {
+            val overlayHeight = contentHeight + padV * 2f
+            val overlayTop = height - overlayHeight
+            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x99000000.toInt()
+                style = Paint.Style.FILL
+            }
+            canvas.drawRect(0f, overlayTop, width.toFloat(), height.toFloat(), scrimPaint)
+            overlayTop + padV
+        } else {
+            (height - contentHeight) / 2f
         }
-        canvas.drawRect(0f, overlayTop, width.toFloat(), height.toFloat(), scrimPaint)
 
-        var y = overlayTop + padV
         if (titleLayout != null) {
             drawLayout(canvas, titleLayout, padH, y)
             y += titleLayout.height + lineGap

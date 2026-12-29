@@ -1823,24 +1823,29 @@ private fun PlainField(
     onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.fillMaxWidth()) {
-        if (value.isEmpty()) {
-            Text(
-                text = placeholder,
-                style = textStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
-            )
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            textStyle = textStyle,
-            visualTransformation = visualTransformation,
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            singleLine = singleLine,
-            onTextLayout = onTextLayout,
-            modifier = Modifier.fillMaxWidth()
-        )
+    var textFieldValueState by remember { mutableStateOf(TextFieldValue(text = value)) }
+    val textFieldValue = if (textFieldValueState.text == value) {
+        textFieldValueState
+    } else {
+        textFieldValueState.copy(text = value)
     }
+
+    PlainField(
+        value = textFieldValue,
+        onValueChange = { newValue ->
+            val oldText = textFieldValue.text
+            textFieldValueState = newValue
+            if (oldText != newValue.text) {
+                onValueChange(newValue.text)
+            }
+        },
+        placeholder = placeholder,
+        textStyle = textStyle,
+        visualTransformation = visualTransformation,
+        singleLine = singleLine,
+        onTextLayout = onTextLayout,
+        modifier = modifier
+    )
 }
 
 @Composable

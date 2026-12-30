@@ -59,7 +59,6 @@ class NotesDbHelper(private val appContext: Context) :
                 note_id TEXT NOT NULL,
                 label TEXT NOT NULL DEFAULT '',
                 target_epoch_day INTEGER NOT NULL,
-                mode TEXT NOT NULL DEFAULT 'AUTO',
                 notify_enabled INTEGER NOT NULL DEFAULT 0,
                 notify_hour INTEGER NOT NULL DEFAULT 9,
                 notify_minute INTEGER NOT NULL DEFAULT 0,

@@ -8,12 +8,6 @@ enum class NoteType {
     DAYS
 }
 
-enum class DaysMode {
-    AUTO,
-    COUNTDOWN,
-    COUNTUP
-}
-
 enum class ViewMode {
     LIST,
     GRID
@@ -35,7 +29,6 @@ data class DaysEntry(
     val id: String = UUID.randomUUID().toString(),
     val label: String = "",
     val targetEpochDay: Long,
-    val mode: DaysMode = DaysMode.AUTO,
     val notifyEnabled: Boolean = false,
     val notifyHour: Int = 9,
     val notifyMinute: Int = 0,

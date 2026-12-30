@@ -182,7 +182,6 @@ import dev.cubewhy.notesapp.ui.components.NotePickerScreen
 import dev.cubewhy.notesapp.data.NoteExportPalette
 import dev.cubewhy.notesapp.data.NoteImageExporter
 import dev.cubewhy.notesapp.core.AppPreferences
-import dev.cubewhy.notesapp.data.DaysMode
 import dev.cubewhy.notesapp.ui.editor.EditorCursorRestoration
 import dev.cubewhy.notesapp.ui.editor.EditorFieldKeys
 import dev.cubewhy.notesapp.ui.editor.EditorSelection
@@ -1039,7 +1038,7 @@ fun EditorScreen(
                                                 cursorRestoration = uiState.cursorRestoration,
                                                 onLabelChange = { label, selectionBefore, selectionAfter ->
                                                     history.updateDaysEntry(
-                                                        entry = entry.copy(label = label, mode = DaysMode.AUTO),
+                                                        entry = entry.copy(label = label),
                                                         selectionBefore = selectionBefore,
                                                         selectionAfter = selectionAfter
                                                     )

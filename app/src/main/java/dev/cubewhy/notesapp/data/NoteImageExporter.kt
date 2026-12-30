@@ -177,7 +177,7 @@ object NoteImageExporter {
         maxHeightPx: Int,
         watermarkText: String
     ): Bitmap {
-        val display = DateUtils.resolveDaysDisplay(context.resources, daysEntry.targetEpochDay, daysEntry.mode)
+        val display = DateUtils.resolveDaysDisplay(context.resources, daysEntry.targetEpochDay)
         val titleText = daysEntry.label.trim().ifBlank { note.title.trim() }
 
         val width = EXPORT_WIDTH_PX

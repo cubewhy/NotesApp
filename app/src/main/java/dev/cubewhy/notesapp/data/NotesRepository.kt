@@ -181,7 +181,6 @@ class NotesRepository(
                     id = c.getString(0),
                     label = c.getString(2),
                     targetEpochDay = c.getLong(3),
-                    mode = runCatching { DaysMode.valueOf(c.getString(4)) }.getOrDefault(DaysMode.AUTO),
                     notifyEnabled = c.getInt(5) == 1,
                     notifyHour = c.getInt(6),
                     notifyMinute = c.getInt(7),
@@ -314,7 +313,6 @@ class NotesRepository(
                             id = c.getString(0),
                             label = c.getString(1),
                             targetEpochDay = c.getLong(2),
-                            mode = runCatching { DaysMode.valueOf(c.getString(3)) }.getOrDefault(DaysMode.AUTO),
                             notifyEnabled = c.getInt(4) == 1,
                             notifyHour = c.getInt(5),
                             notifyMinute = c.getInt(6),
@@ -443,7 +441,6 @@ class NotesRepository(
                         put("note_id", detail.id)
                         put("label", entry.label)
                         put("target_epoch_day", entry.targetEpochDay)
-                        put("mode", entry.mode.name)
                         put("notify_enabled", if (entry.notifyEnabled) 1 else 0)
                         put("notify_hour", entry.notifyHour)
                         put("notify_minute", entry.notifyMinute)

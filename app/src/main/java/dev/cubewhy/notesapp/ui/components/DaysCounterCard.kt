@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import dev.cubewhy.notesapp.R
 import dev.cubewhy.notesapp.core.DateUtils
 import dev.cubewhy.notesapp.data.DaysEntry
-import dev.cubewhy.notesapp.data.DaysMode
 import dev.cubewhy.notesapp.ui.editor.EditorCursorRestoration
 import dev.cubewhy.notesapp.ui.editor.EditorFieldKeys
 import dev.cubewhy.notesapp.ui.editor.EditorSelection
@@ -98,7 +97,7 @@ fun resolveDaysBadgePresentation(
     entry: DaysEntry,
     todayColor: Color
 ): DaysBadgePresentation {
-    val display = DateUtils.resolveDaysDisplay(resources, entry.targetEpochDay, DaysMode.AUTO)
+    val display = DateUtils.resolveDaysDisplay(resources, entry.targetEpochDay)
     val accent = resolveDaysAccentColor(display, todayColor)
     val trimmedLabel = entry.label.trim()
     val text = if (trimmedLabel.isNotEmpty()) {
@@ -171,7 +170,7 @@ fun EditableDaysCard(
 ) {
     val resources = LocalResources.current
     val display = remember(entry.targetEpochDay, resources) {
-        DateUtils.resolveDaysDisplay(resources, entry.targetEpochDay, DaysMode.AUTO)
+        DateUtils.resolveDaysDisplay(resources, entry.targetEpochDay)
     }
     val isPastDate = display.isCountUp
     val accent = resolveDaysAccentColor(display, MaterialTheme.colorScheme.primary)
@@ -287,7 +286,7 @@ fun EditableDaysCard(
                                 EditorSelection(next.selection.start, next.selection.end)
                             )
                         } else {
-                            onChange(entry.copy(label = next.text, mode = DaysMode.AUTO))
+                            onChange(entry.copy(label = next.text))
                         }
                     }
                 },
@@ -363,7 +362,7 @@ fun EditableDaysCard(
                     }
                     Switch(
                         checked = entry.notifyEnabled,
-                        onCheckedChange = { onChange(entry.copy(notifyEnabled = it, mode = DaysMode.AUTO)) }
+                        onCheckedChange = { onChange(entry.copy(notifyEnabled = it)) }
                     )
                 }
             }
@@ -393,8 +392,7 @@ fun EditableDaysCard(
                             onChange(
                                 entry.copy(
                                     targetEpochDay = pickedEpochDay,
-                                    mode = DaysMode.AUTO,
-                                    notifyEnabled = if (pickedIsPast) false else entry.notifyEnabled
+                                    notifyEnabled = !pickedIsPast && entry.notifyEnabled
                                 )
                             )
                         }
@@ -441,7 +439,6 @@ fun EditableDaysCard(
                             entry.copy(
                                 notifyHour = state.hour,
                                 notifyMinute = state.minute,
-                                mode = DaysMode.AUTO
                             )
                         )
                         showTimePicker = false

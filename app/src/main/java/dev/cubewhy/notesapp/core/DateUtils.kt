@@ -2,9 +2,7 @@ package dev.cubewhy.notesapp.core
 
 import android.content.res.Resources
 import dev.cubewhy.notesapp.R
-import dev.cubewhy.notesapp.data.DaysMode
 import java.text.DateFormat
-import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -115,7 +113,6 @@ object DateUtils {
     fun resolveDaysDisplay(
         resources: Resources,
         targetEpochDay: Long,
-        @Suppress("UNUSED_PARAMETER") mode: DaysMode = DaysMode.AUTO,
         today: Long = todayEpochDay()
     ): DaysDisplay {
         val delta = targetEpochDay - today

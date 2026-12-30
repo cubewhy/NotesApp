@@ -255,7 +255,7 @@ private fun FullscreenDaysWidgetContent(
         putExtra(MainActivity.EXTRA_OPEN_NOTE_ID, note.id)
     }
     val openAction = actionStartActivity(openIntent)
-    val display = DateUtils.resolveDaysDisplay(context.resources, daysEntry.targetEpochDay, daysEntry.mode)
+    val display = DateUtils.resolveDaysDisplay(context.resources, daysEntry.targetEpochDay)
     val titleText = daysEntry.label.trim().ifBlank { note.title.trim() }
 
     if (images.isEmpty()) {

@@ -39,15 +39,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +61,9 @@ import dev.cubewhy.notesapp.R
 import dev.cubewhy.notesapp.core.DateUtils
 import dev.cubewhy.notesapp.data.DaysEntry
 import dev.cubewhy.notesapp.data.DaysMode
+import dev.cubewhy.notesapp.ui.editor.EditorCursorRestoration
+import dev.cubewhy.notesapp.ui.editor.EditorFieldKeys
+import dev.cubewhy.notesapp.ui.editor.EditorSelection
 import dev.cubewhy.notesapp.ui.theme.DaysAccent
 import dev.cubewhy.notesapp.ui.theme.DaysElapsedAccent
 
@@ -155,6 +163,8 @@ fun EditableDaysCard(
     dragHandleModifier: Modifier? = null,
     isDragging: Boolean = false,
     labelVisualTransformation: VisualTransformation = VisualTransformation.None,
+    cursorRestoration: EditorCursorRestoration? = null,
+    onLabelChange: ((label: String, selectionBefore: EditorSelection, selectionAfter: EditorSelection) -> Unit)? = null,
     onChange: (DaysEntry) -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
@@ -168,6 +178,41 @@ fun EditableDaysCard(
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+
+    val labelFieldKey = remember(entry.id) { EditorFieldKeys.daysKey(entry.id) }
+    val labelFocusRequester = remember { FocusRequester() }
+    var labelFieldValue by remember(entry.id) {
+        mutableStateOf(
+            TextFieldValue(
+                text = entry.label,
+                selection = TextRange(entry.label.length)
+            )
+        )
+    }
+    var lastAppliedRevision by remember(entry.id) { mutableLongStateOf(0L) }
+
+    LaunchedEffect(entry.label, cursorRestoration) {
+        if (cursorRestoration != null &&
+            cursorRestoration.revision != lastAppliedRevision &&
+            cursorRestoration.cursor.fieldKey == labelFieldKey
+        ) {
+            lastAppliedRevision = cursorRestoration.revision
+            val clamped = cursorRestoration.cursor.selection.clamped(entry.label.length)
+            labelFieldValue = TextFieldValue(
+                text = entry.label,
+                selection = TextRange(clamped.start, clamped.end),
+                composition = null
+            )
+            runCatching { labelFocusRequester.requestFocus() }
+        } else if (labelFieldValue.text != entry.label) {
+            val clamped = labelFieldValue.selection.end.coerceIn(0, entry.label.length)
+            labelFieldValue = TextFieldValue(
+                text = entry.label,
+                selection = TextRange(clamped),
+                composition = null
+            )
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -230,12 +275,28 @@ fun EditableDaysCard(
             }
 
             OutlinedTextField(
-                value = entry.label,
-                onValueChange = { onChange(entry.copy(label = it, mode = DaysMode.AUTO)) },
+                value = labelFieldValue,
+                onValueChange = { next ->
+                    val previous = labelFieldValue
+                    labelFieldValue = next
+                    if (previous.text != next.text) {
+                        if (onLabelChange != null) {
+                            onLabelChange(
+                                next.text,
+                                EditorSelection(previous.selection.start, previous.selection.end),
+                                EditorSelection(next.selection.start, next.selection.end)
+                            )
+                        } else {
+                            onChange(entry.copy(label = next.text, mode = DaysMode.AUTO))
+                        }
+                    }
+                },
                 placeholder = { Text(stringResource(R.string.days_label_hint)) },
                 singleLine = true,
                 visualTransformation = labelVisualTransformation,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(labelFocusRequester),
                 shape = RoundedCornerShape(12.dp)
             )
 

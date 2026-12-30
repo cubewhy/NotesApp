@@ -3,12 +3,12 @@ package dev.cubewhy.notesapp.ui.editor
 import dev.cubewhy.notesapp.data.DaysEntry
 import dev.cubewhy.notesapp.data.NoteAttachment
 import dev.cubewhy.notesapp.data.NoteDetail
+import dev.cubewhy.notesapp.data.NoteReference
 import dev.cubewhy.notesapp.data.NoteType
 import dev.cubewhy.notesapp.data.TodoItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import dev.cubewhy.notesapp.data.NoteReference
 
 object EditorBlockKeys {
     const val TODO_LIST = "todo"
@@ -37,25 +37,68 @@ object EditorBlockKeys {
     }
 }
 
+object EditorFieldKeys {
+    const val TITLE = "title"
+    const val BODY = "body"
+    const val TODO_PREFIX = "todo:"
+    const val DAYS_PREFIX = "days:"
+
+    fun todoKey(id: String): String = "$TODO_PREFIX$id"
+    fun daysKey(id: String): String = "$DAYS_PREFIX$id"
+}
+
+data class EditorSelection(
+    val start: Int,
+    val end: Int
+) {
+    fun clamped(maxLength: Int): EditorSelection {
+        val safeMax = maxLength.coerceAtLeast(0)
+        return EditorSelection(
+            start = start.coerceIn(0, safeMax),
+            end = end.coerceIn(0, safeMax)
+        )
+    }
+}
+
+data class EditorCursor(
+    val fieldKey: String,
+    val selection: EditorSelection
+)
+
+data class EditorCursorRestoration(
+    val revision: Long,
+    val cursor: EditorCursor
+)
+
 data class EditorUiSnapshot(
     val note: NoteDetail,
     val canUndo: Boolean,
     val canRedo: Boolean,
-    val isDirty: Boolean
+    val isDirty: Boolean,
+    val cursorRestoration: EditorCursorRestoration? = null
 )
 
 /**
- * Manages note editor state and an undo/redo history stack.
- * Text changes within the coalescing window merge into a single history step.
+ * Manages note editor state and an undo/redo history stack with cursor restoration.
+ * Contiguous text changes within the coalescing window merge into a single history step.
  */
 class NoteEditorHistory(initial: NoteDetail) {
-    private val undoStack = ArrayDeque<NoteDetail>()
-    private val redoStack = ArrayDeque<NoteDetail>()
+    private data class HistoryEntry(
+        val beforeNote: NoteDetail,
+        val afterNote: NoteDetail,
+        val beforeCursor: EditorCursor?,
+        val afterCursor: EditorCursor?
+    )
+
+    private val undoStack = ArrayDeque<HistoryEntry>()
+    private val redoStack = ArrayDeque<HistoryEntry>()
     private val sessionHashes = mutableSetOf<String>()
 
     private var current: NoteDetail = initial.copy(blockOrder = EditorBlockKeys.resolveOrder(initial))
     private var lastTextEditAtMs: Long = 0L
-    private var lastTextEditField: TextEditField? = null
+    private var lastTextEditFieldKey: String? = null
+    private var restorationRevision: Long = 0L
+    private var cursorRestoration: EditorCursorRestoration? = null
     private var dirty: Boolean = false
 
     private val _state = MutableStateFlow(snapshot())
@@ -73,20 +116,45 @@ class NoteEditorHistory(initial: NoteDetail) {
 
     fun trackedAttachmentHashes(): Set<String> = sessionHashes.toSet()
 
-    fun updateTitle(title: String) {
+    fun updateTitle(
+        title: String,
+        selectionBefore: EditorSelection? = null,
+        selectionAfter: EditorSelection? = null
+    ) {
         if (title == current.title) return
-        applyTextChange(TextEditField.TITLE) { it.copy(title = title) }
+        applyTextChange(
+            fieldKey = EditorFieldKeys.TITLE,
+            selectionBefore = selectionBefore,
+            selectionAfter = selectionAfter
+        ) { it.copy(title = title) }
     }
 
-    fun updateBody(body: String) {
+    fun updateBody(
+        body: String,
+        selectionBefore: EditorSelection? = null,
+        selectionAfter: EditorSelection? = null
+    ) {
         if (body == current.body) return
-        applyTextChange(TextEditField.BODY) { it.copy(body = body) }
+        applyTextChange(
+            fieldKey = EditorFieldKeys.BODY,
+            selectionBefore = selectionBefore,
+            selectionAfter = selectionAfter
+        ) { it.copy(body = body) }
     }
 
-    fun updateTodoText(itemId: String, text: String) {
+    fun updateTodoText(
+        itemId: String,
+        text: String,
+        selectionBefore: EditorSelection? = null,
+        selectionAfter: EditorSelection? = null
+    ) {
         val existing = current.todoItems.firstOrNull { it.id == itemId } ?: return
         if (existing.text == text) return
-        applyTextChange(TextEditField.TODO_TEXT) { note ->
+        applyTextChange(
+            fieldKey = EditorFieldKeys.todoKey(itemId),
+            selectionBefore = selectionBefore,
+            selectionAfter = selectionAfter
+        ) { note ->
             note.copy(
                 todoItems = note.todoItems.map { item ->
                     if (item.id == itemId) item.copy(text = text) else item
@@ -159,12 +227,20 @@ class NoteEditorHistory(initial: NoteDetail) {
         }
     }
 
-    fun updateDaysEntry(entry: DaysEntry) {
+    fun updateDaysEntry(
+        entry: DaysEntry,
+        selectionBefore: EditorSelection? = null,
+        selectionAfter: EditorSelection? = null
+    ) {
         val existing = current.daysEntries.firstOrNull { it.id == entry.id } ?: return
         if (existing == entry) return
         val isLabelEditOnly = existing.copy(label = entry.label) == entry
         if (isLabelEditOnly) {
-            applyTextChange(TextEditField.DAYS_LABEL) { note ->
+            applyTextChange(
+                fieldKey = EditorFieldKeys.daysKey(entry.id),
+                selectionBefore = selectionBefore,
+                selectionAfter = selectionAfter
+            ) { note ->
                 note.copy(
                     daysEntries = note.daysEntries.map {
                         if (it.id == entry.id) entry else it
@@ -302,22 +378,28 @@ class NoteEditorHistory(initial: NoteDetail) {
     }
 
     fun undo(): Boolean {
-        val previous = undoStack.removeLastOrNull() ?: return false
-        redoStack.addLast(current)
-        current = previous
-        lastTextEditField = null
+        val entry = undoStack.removeLastOrNull() ?: return false
+        redoStack.addLast(entry)
+        current = entry.beforeNote
+        lastTextEditFieldKey = null
         lastTextEditAtMs = 0L
+        cursorRestoration = entry.beforeCursor?.let {
+            EditorCursorRestoration(revision = ++restorationRevision, cursor = it)
+        }
         dirty = true
         emit()
         return true
     }
 
     fun redo(): Boolean {
-        val next = redoStack.removeLastOrNull() ?: return false
-        undoStack.addLast(current)
-        current = next
-        lastTextEditField = null
+        val entry = redoStack.removeLastOrNull() ?: return false
+        pushUndo(entry)
+        current = entry.afterNote
+        lastTextEditFieldKey = null
         lastTextEditAtMs = 0L
+        cursorRestoration = entry.afterCursor?.let {
+            EditorCursorRestoration(revision = ++restorationRevision, cursor = it)
+        }
         dirty = true
         emit()
         return true
@@ -350,18 +432,49 @@ class NoteEditorHistory(initial: NoteDetail) {
         }
     }
 
-    private fun applyTextChange(field: TextEditField, transform: (NoteDetail) -> NoteDetail) {
+    private fun applyTextChange(
+        fieldKey: String,
+        selectionBefore: EditorSelection?,
+        selectionAfter: EditorSelection?,
+        transform: (NoteDetail) -> NoteDetail
+    ) {
+        val next = transform(current)
+        if (next == current) return
+
         val now = System.currentTimeMillis()
-        val shouldCoalesce = lastTextEditField == field &&
-            (now - lastTextEditAtMs) < TEXT_COALESCE_WINDOW_MS &&
-            undoStack.isNotEmpty()
-        if (!shouldCoalesce) {
-            pushUndo(current)
+        val beforeCursor = selectionBefore?.let { EditorCursor(fieldKey, it) }
+        val afterCursor = selectionAfter?.let { EditorCursor(fieldKey, it) }
+
+        val lastEntry = undoStack.lastOrNull()
+        val isCursorContiguous = lastEntry?.afterCursor == null ||
+                beforeCursor == null ||
+                lastEntry.afterCursor == beforeCursor
+        val shouldCoalesce = lastTextEditFieldKey == fieldKey &&
+                (now - lastTextEditAtMs) < TEXT_COALESCE_WINDOW_MS &&
+                lastEntry != null &&
+                isCursorContiguous
+
+        if (shouldCoalesce) {
+            undoStack[undoStack.lastIndex] = lastEntry.copy(
+                afterNote = next,
+                afterCursor = afterCursor
+            )
+        } else {
+            pushUndo(
+                HistoryEntry(
+                    beforeNote = current,
+                    afterNote = next,
+                    beforeCursor = beforeCursor,
+                    afterCursor = afterCursor
+                )
+            )
         }
+
         redoStack.clear()
-        current = transform(current)
-        lastTextEditField = field
+        current = next
+        lastTextEditFieldKey = fieldKey
         lastTextEditAtMs = now
+        cursorRestoration = null
         dirty = true
         emit()
     }
@@ -369,18 +482,26 @@ class NoteEditorHistory(initial: NoteDetail) {
     private fun commitAtomic(transform: (NoteDetail) -> NoteDetail) {
         val next = transform(current)
         if (next == current) return
-        pushUndo(current)
+        pushUndo(
+            HistoryEntry(
+                beforeNote = current,
+                afterNote = next,
+                beforeCursor = null,
+                afterCursor = null
+            )
+        )
         redoStack.clear()
         current = next
         recordHashes(next)
-        lastTextEditField = null
+        lastTextEditFieldKey = null
         lastTextEditAtMs = 0L
+        cursorRestoration = null
         dirty = true
         emit()
     }
 
-    private fun pushUndo(snapshot: NoteDetail) {
-        undoStack.addLast(snapshot)
+    private fun pushUndo(entry: HistoryEntry) {
+        undoStack.addLast(entry)
         while (undoStack.size > MAX_HISTORY_SIZE) {
             undoStack.removeFirst()
         }
@@ -398,15 +519,9 @@ class NoteEditorHistory(initial: NoteDetail) {
         note = current,
         canUndo = undoStack.isNotEmpty(),
         canRedo = redoStack.isNotEmpty(),
-        isDirty = dirty
+        isDirty = dirty,
+        cursorRestoration = cursorRestoration
     )
-
-    private enum class TextEditField {
-        TITLE,
-        BODY,
-        TODO_TEXT,
-        DAYS_LABEL
-    }
 
     private companion object {
         const val TEXT_COALESCE_WINDOW_MS = 650L

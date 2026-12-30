@@ -19,7 +19,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.combinedClickable
@@ -172,6 +171,7 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.style.TextOverflow
 import dev.cubewhy.notesapp.data.NoteReference
@@ -182,6 +182,10 @@ import dev.cubewhy.notesapp.ui.components.NotePickerScreen
 import dev.cubewhy.notesapp.data.NoteExportPalette
 import dev.cubewhy.notesapp.data.NoteImageExporter
 import dev.cubewhy.notesapp.core.AppPreferences
+import dev.cubewhy.notesapp.data.DaysMode
+import dev.cubewhy.notesapp.ui.editor.EditorCursorRestoration
+import dev.cubewhy.notesapp.ui.editor.EditorFieldKeys
+import dev.cubewhy.notesapp.ui.editor.EditorSelection
 
 private val editorPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -234,15 +238,30 @@ fun EditorScreen(
             )
         )
     }
-    LaunchedEffect(note.body) {
-        if (bodyFieldValue.text != note.body) {
+    var lastAppliedBodyRevision by remember(initialNote.id) { mutableLongStateOf(0L) }
+    LaunchedEffect(note.body, uiState.cursorRestoration) {
+        val restoration = uiState.cursorRestoration
+        if (restoration != null &&
+            restoration.revision != lastAppliedBodyRevision &&
+            restoration.cursor.fieldKey == EditorFieldKeys.BODY
+        ) {
+            lastAppliedBodyRevision = restoration.revision
+            bodyFieldValue = TextFieldValue(
+                text = note.body,
+                selection = restoration.cursor.selection.toTextRange(note.body.length),
+                composition = null
+            )
+            runCatching { bodyFocusRequester.requestFocus() }
+        } else if (bodyFieldValue.text != note.body) {
             val clamped = bodyFieldValue.selection.end.coerceIn(0, note.body.length)
             bodyFieldValue = TextFieldValue(
                 text = note.body,
-                selection = TextRange(clamped)
+                selection = TextRange(clamped),
+                composition = null
             )
         }
     }
+
     val playbackState by audioPlayback.state.collectAsState()
 
     var showInsertSheet by remember { mutableStateOf(false) }
@@ -260,9 +279,15 @@ fun EditorScreen(
     var searchActive by remember { mutableStateOf(false) }
     var inNoteQuery by remember { mutableStateOf("") }
     var activeMatchIndex by remember { mutableIntStateOf(0) }
-    var scrollContentCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    val matchTargetCoords = remember { mutableStateMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
-    val fieldTextLayouts = remember { mutableStateMapOf<String, androidx.compose.ui.text.TextLayoutResult>() }
+    var scrollContentCoords by remember {
+        mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(
+            null
+        )
+    }
+    val matchTargetCoords =
+        remember { mutableStateMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
+    val fieldTextLayouts =
+        remember { mutableStateMapOf<String, androidx.compose.ui.text.TextLayoutResult>() }
 
     val backProgress = remember { Animatable(0f) }
     if (!isPreview) {
@@ -287,7 +312,10 @@ fun EditorScreen(
     }
 
     LaunchedEffect(searchMatches.size) {
-        activeMatchIndex = if (searchMatches.isEmpty()) 0 else activeMatchIndex.coerceIn(0, searchMatches.lastIndex)
+        activeMatchIndex = if (searchMatches.isEmpty()) 0 else activeMatchIndex.coerceIn(
+            0,
+            searchMatches.lastIndex
+        )
     }
 
     val scrollDensity = LocalDensity.current
@@ -296,10 +324,11 @@ fun EditorScreen(
         val match = searchMatches.getOrNull(activeMatchIndex) ?: return@LaunchedEffect
         val rootCoords = scrollContentCoords ?: return@LaunchedEffect
         val coordKey = when {
-            match.fieldKey.startsWith(FIELD_TODO_PREFIX) -> EditorBlockKeys.TODO_LIST
-            match.fieldKey.startsWith(FIELD_DAYS_PREFIX) -> EditorBlockKeys.daysKey(
-                match.fieldKey.removePrefix(FIELD_DAYS_PREFIX)
+            match.fieldKey.startsWith(EditorFieldKeys.TODO_PREFIX) -> EditorBlockKeys.TODO_LIST
+            match.fieldKey.startsWith(EditorFieldKeys.DAYS_PREFIX) -> EditorBlockKeys.daysKey(
+                match.fieldKey.removePrefix(EditorFieldKeys.DAYS_PREFIX)
             )
+
             else -> match.fieldKey
         }
         val targetCoords = matchTargetCoords[coordKey] ?: return@LaunchedEffect
@@ -639,7 +668,8 @@ fun EditorScreen(
                 putExtra(Intent.EXTRA_TEXT, text.ifBlank { current.title })
             }
         }
-        val chooser = Intent.createChooser(intent, resources.getString(R.string.editor_share_chooser))
+        val chooser =
+            Intent.createChooser(intent, resources.getString(R.string.editor_share_chooser))
         runCatching { context.startActivity(chooser) }
     }
 
@@ -742,7 +772,8 @@ fun EditorScreen(
                             },
                             onPrevious = {
                                 if (searchMatches.isNotEmpty()) {
-                                    activeMatchIndex = (activeMatchIndex - 1 + searchMatches.size) % searchMatches.size
+                                    activeMatchIndex =
+                                        (activeMatchIndex - 1 + searchMatches.size) % searchMatches.size
                                 }
                             },
                             onNext = {
@@ -796,532 +827,649 @@ fun EditorScreen(
                                 .padding(horizontal = 18.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PlainField(
-                            value = note.title,
-                            onValueChange = { history.updateTitle(it) },
-                            placeholder = stringResource(R.string.editor_title_hint),
-                            textStyle = MaterialTheme.typography.headlineSmall.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            visualTransformation = highlightTransformation(FIELD_TITLE),
-                            singleLine = false,
-                            onTextLayout = { fieldTextLayouts[FIELD_TITLE] = it },
-                            modifier = Modifier.onGloballyPositioned {
-                                matchTargetCoords[FIELD_TITLE] = it
-                            }
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.editor_saved_at,
-                                DateUtils.formatDateTime(note.updatedAt)
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.editor_created_at,
-                                DateUtils.formatDateTime(note.createdAt)
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    val canReorderBlocks = orderedBlockKeys.size > 1
-                    val blockHaptics = LocalHapticFeedback.current
-                    val blockView = LocalView.current
-                    val blockHeights = remember { mutableStateMapOf<String, Int>() }
-                    val latestBlockKeys by rememberUpdatedState(orderedBlockKeys)
-                    val blockScope = rememberCoroutineScope()
-                    var draggingBlockKey by remember { mutableStateOf<String?>(null) }
-                    var settlingBlockKey by remember { mutableStateOf<String?>(null) }
-                    var blockDragOffsetY by remember { mutableFloatStateOf(0f) }
-                    val blockSettleOffset = remember { Animatable(0f) }
-
-                    fun finishBlockDrag() {
-                        val activeKey = draggingBlockKey ?: return
-                        val startOffset = blockDragOffsetY
-                        settlingBlockKey = activeKey
-                        draggingBlockKey = null
-                        blockDragOffsetY = 0f
-                        blockScope.launch {
-                            blockSettleOffset.snapTo(startOffset)
-                            blockSettleOffset.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 450f)
-                            )
-                            if (settlingBlockKey == activeKey) {
-                                settlingBlockKey = null
-                            }
-                        }
-                    }
-
-                    orderedBlockKeys.forEach { blockKey ->
-                        key(blockKey) {
-                            val isDraggingBlock = draggingBlockKey == blockKey
-                            val isSettlingBlock = settlingBlockKey == blockKey
-                            val blockScale by animateFloatAsState(
-                                targetValue = if (isDraggingBlock) 1.02f else 1f,
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-                                label = "blockDragScale"
-                            )
-                            val blockElevation by animateFloatAsState(
-                                targetValue = if (isDraggingBlock) 8f else 0f,
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-                                label = "blockDragElevation"
-                            )
-                            val dragHandleMod = if (canReorderBlocks) {
-                                Modifier
-                                    .size(30.dp)
-                                    .pointerInput(blockKey) {
-                                        detectVerticalDragGestures(
-                                            onDragStart = {
-                                                settlingBlockKey = null
-                                                draggingBlockKey = blockKey
-                                                blockDragOffsetY = 0f
-                                                blockHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            },
-                                            onDragEnd = { finishBlockDrag() },
-                                            onDragCancel = { finishBlockDrag() },
-                                            onVerticalDrag = { change, dragAmount ->
-                                                change.consume()
-                                                blockDragOffsetY += dragAmount
-                                                val currentKeys = latestBlockKeys
-                                                val currentIndex = currentKeys.indexOf(blockKey)
-                                                if (currentIndex < 0) return@detectVerticalDragGestures
-
-                                                val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-                                                } else {
-                                                    HapticFeedbackConstants.CLOCK_TICK
-                                                }
-
-                                                if (dragAmount > 0f && currentIndex < currentKeys.lastIndex) {
-                                                    val nextKey = currentKeys[currentIndex + 1]
-                                                    val nextHeight = (blockHeights[nextKey] ?: 0).toFloat()
-                                                    if (nextHeight > 0f && blockDragOffsetY > nextHeight * 0.55f) {
-                                                        history.moveBlock(currentIndex, currentIndex + 1)
-                                                        blockDragOffsetY -= nextHeight
-                                                        blockView.performHapticFeedback(tickConstant)
-                                                    }
-                                                } else if (dragAmount < 0f && currentIndex > 0) {
-                                                    val prevKey = currentKeys[currentIndex - 1]
-                                                    val prevHeight = (blockHeights[prevKey] ?: 0).toFloat()
-                                                    if (prevHeight > 0f && blockDragOffsetY < -prevHeight * 0.55f) {
-                                                        history.moveBlock(currentIndex, currentIndex - 1)
-                                                        blockDragOffsetY += prevHeight
-                                                        blockView.performHapticFeedback(tickConstant)
-                                                    }
-                                                }
-                                            }
-                                        )
-                                    }
-                                    .padding(5.dp)
-                            } else {
-                                null
-                            }
-
-                            val blockWrapperModifier = Modifier
-                                .fillMaxWidth()
-                                .zIndex(if (isDraggingBlock || isSettlingBlock) 1f else 0f)
-                                .onSizeChanged { size -> blockHeights[blockKey] = size.height }
-                                .graphicsLayer {
-                                    translationY = when {
-                                        isDraggingBlock -> blockDragOffsetY
-                                        isSettlingBlock -> blockSettleOffset.value
-                                        else -> 0f
-                                    }
-                                    scaleX = blockScale
-                                    scaleY = blockScale
-                                    shadowElevation = blockElevation
-                                }
-
-                            if (blockKey == EditorBlockKeys.TODO_LIST && note.todoItems.isNotEmpty()) {
-                                TodoSection(
-                                    items = note.todoItems,
-                                    showBlockReorderControls = canReorderBlocks,
-                                    blockDragHandleModifier = dragHandleMod,
-                                    isBlockDragging = isDraggingBlock,
-                                    itemVisualTransformation = { itemId ->
-                                        highlightTransformation("$FIELD_TODO_PREFIX$itemId")
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                PlainField(
+                                    value = note.title,
+                                    onValueChange = { text, selectionBefore, selectionAfter ->
+                                        history.updateTitle(text, selectionBefore, selectionAfter)
                                     },
-                                    fontSizeSp = editorFontSizeSp,
-                                    onToggle = { history.toggleTodoItem(it) },
-                                    onTextChange = { id, text -> history.updateTodoText(id, text) },
-                                    onMoveItem = { fromIdx, toIdx -> history.moveTodoItem(fromIdx, toIdx) },
-                                    onRemove = { history.removeTodoItem(it) },
-                                    onAddItem = { history.addTodoItem("") },
-                                    modifier = blockWrapperModifier.onGloballyPositioned {
-                                        matchTargetCoords[EditorBlockKeys.TODO_LIST] = it
+                                    placeholder = stringResource(R.string.editor_title_hint),
+                                    textStyle = MaterialTheme.typography.headlineSmall.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    visualTransformation = highlightTransformation(EditorFieldKeys.TITLE),
+                                    singleLine = false,
+                                    fieldKey = EditorFieldKeys.TITLE,
+                                    cursorRestoration = uiState.cursorRestoration,
+                                    onTextLayout = { fieldTextLayouts[EditorFieldKeys.TITLE] = it },
+                                    modifier = Modifier.onGloballyPositioned {
+                                        matchTargetCoords[EditorFieldKeys.TITLE] = it
                                     }
                                 )
-                            } else {
-                                val entry = daysByKey[blockKey]
-                                if (entry != null) {
-                                    EditableDaysCard(
-                                        entry = entry,
-                                        dragHandleModifier = dragHandleMod,
-                                        isDragging = isDraggingBlock,
-                                        labelVisualTransformation = highlightTransformation("$FIELD_DAYS_PREFIX${entry.id}"),
-                                        onChange = { updated ->
-                                            ensureNotificationPermissionIfNeeded(updated)
-                                            history.updateDaysEntry(updated)
-                                        },
-                                        onRemove = { history.removeDaysEntry(entry.id) },
-                                        modifier = blockWrapperModifier.onGloballyPositioned {
-                                            matchTargetCoords[blockKey] = it
-                                        }
-                                    )
-                                }
+                                Text(
+                                    text = stringResource(
+                                        R.string.editor_saved_at,
+                                        DateUtils.formatDateTime(note.updatedAt)
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.editor_created_at,
+                                        DateUtils.formatDateTime(note.createdAt)
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        }
-                    }
 
-                    if (imageAttachments.isNotEmpty()) {
-                        ImageAttachmentsGrid(
-                            images = imageAttachments,
-                            resolveFile = attachmentStore::fileFor,
-                            onOpenImage = { viewingImage = it },
-                            onRemoveImage = { history.removeAttachment(it.id) },
-                        ) { fromId, toId -> history.moveAttachment(fromId, toId) }
-                    }
+                            val canReorderBlocks = orderedBlockKeys.size > 1
+                            val blockHaptics = LocalHapticFeedback.current
+                            val blockView = LocalView.current
+                            val blockHeights = remember { mutableStateMapOf<String, Int>() }
+                            val latestBlockKeys by rememberUpdatedState(orderedBlockKeys)
+                            val blockScope = rememberCoroutineScope()
+                            var draggingBlockKey by remember { mutableStateOf<String?>(null) }
+                            var settlingBlockKey by remember { mutableStateOf<String?>(null) }
+                            var blockDragOffsetY by remember { mutableFloatStateOf(0f) }
+                            val blockSettleOffset = remember { Animatable(0f) }
 
-                    if (audioAttachments.isNotEmpty()) {
-                        val audioHaptics = LocalHapticFeedback.current
-                        val audioView = LocalView.current
-                        val audioItemHeights = remember { mutableStateMapOf<String, Int>() }
-                        val latestAudioItems by rememberUpdatedState(audioAttachments)
-                        var draggingAudioId by remember { mutableStateOf<String?>(null) }
-                        var audioDragOffsetY by remember { mutableFloatStateOf(0f) }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            audioAttachments.forEach { attachment ->
-                                key(attachment.id) {
-                                    val file = attachmentStore.fileFor(attachment)
-                                    val isDraggingAudio = draggingAudioId == attachment.id
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .zIndex(if (isDraggingAudio) 1f else 0f)
-                                            .onSizeChanged { size -> audioItemHeights[attachment.id] = size.height }
-                                            .graphicsLayer {
-                                                if (isDraggingAudio) {
-                                                    translationY = audioDragOffsetY
-                                                    scaleX = 1.02f
-                                                    scaleY = 1.02f
-                                                    shadowElevation = 8f
-                                                }
-                                            }
-                                    ) {
-                                        if (audioAttachments.size > 1) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DragIndicator,
-                                                contentDescription = stringResource(R.string.editor_move_up),
-                                                tint = if (isDraggingAudio) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                modifier = Modifier
-                                                    .size(28.dp)
-                                                    .pointerInput(attachment.id) {
-                                                        detectVerticalDragGestures(
-                                                            onDragStart = {
-                                                                draggingAudioId = attachment.id
-                                                                audioDragOffsetY = 0f
-                                                                audioHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            },
-                                                            onDragEnd = {
-                                                                draggingAudioId = null
-                                                                audioDragOffsetY = 0f
-                                                            },
-                                                            onDragCancel = {
-                                                                draggingAudioId = null
-                                                                audioDragOffsetY = 0f
-                                                            },
-                                                            onVerticalDrag = { change, dragAmount ->
-                                                                change.consume()
-                                                                audioDragOffsetY += dragAmount
-                                                                val currentList = latestAudioItems
-                                                                var currentIndex = currentList.indexOfFirst { it.id == attachment.id }
-                                                                if (currentIndex < 0) return@detectVerticalDragGestures
-
-                                                                val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-                                                                } else {
-                                                                    HapticFeedbackConstants.CLOCK_TICK
-                                                                }
-
-                                                                while (currentIndex < currentList.lastIndex) {
-                                                                    val nextItem = currentList[currentIndex + 1]
-                                                                    val nextHeight = (audioItemHeights[nextItem.id] ?: 0).toFloat()
-                                                                    if (nextHeight <= 0f || audioDragOffsetY <= nextHeight / 2f) break
-                                                                    history.moveAttachment(attachment.id, nextItem.id)
-                                                                    audioDragOffsetY -= nextHeight
-                                                                    currentIndex++
-                                                                    audioView.performHapticFeedback(tickConstant)
-                                                                }
-
-                                                                while (currentIndex > 0) {
-                                                                    val prevItem = currentList[currentIndex - 1]
-                                                                    val prevHeight = (audioItemHeights[prevItem.id] ?: 0).toFloat()
-                                                                    if (prevHeight <= 0f || audioDragOffsetY >= -prevHeight / 2f) break
-                                                                    history.moveAttachment(attachment.id, prevItem.id)
-                                                                    audioDragOffsetY += prevHeight
-                                                                    currentIndex--
-                                                                    audioView.performHapticFeedback(tickConstant)
-                                                                }
-                                                            }
-                                                        )
-                                                    }
-                                                    .padding(4.dp)
-                                            )
-                                        }
-                                        AudioPlayerCard(
-                                            attachment = attachment,
-                                            playbackState = playbackState,
-                                            onTogglePlay = {
-                                                audioPlayback.togglePlay(
-                                                    key = attachment.id,
-                                                    filePath = file.absolutePath,
-                                                    title = attachment.displayName,
-                                                    knownDurationMs = attachment.durationMs
-                                                )
-                                            },
-                                            onSeekTo = { audioPlayback.seekTo(it) },
-                                            onRename = { newName ->
-                                                history.renameAttachment(attachment.id, newName)
-                                            },
-                                            onRemove = {
-                                                if (playbackState.activeKey == attachment.id) {
-                                                    audioPlayback.stop()
-                                                }
-                                                history.removeAttachment(attachment.id)
-                                            },
-                                            modifier = Modifier.weight(1f)
+                            fun finishBlockDrag() {
+                                val activeKey = draggingBlockKey ?: return
+                                val startOffset = blockDragOffsetY
+                                settlingBlockKey = activeKey
+                                draggingBlockKey = null
+                                blockDragOffsetY = 0f
+                                blockScope.launch {
+                                    blockSettleOffset.snapTo(startOffset)
+                                    blockSettleOffset.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.82f,
+                                            stiffness = 450f
                                         )
+                                    )
+                                    if (settlingBlockKey == activeKey) {
+                                        settlingBlockKey = null
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    if (note.references.isNotEmpty()) {
-                        val refHaptics = LocalHapticFeedback.current
-                        val refView = LocalView.current
-                        val refItemHeights = remember { mutableStateMapOf<String, Int>() }
-                        val latestRefs by rememberUpdatedState(note.references)
-                        var draggingRefId by remember { mutableStateOf<String?>(null) }
-                        var refDragOffsetY by remember { mutableFloatStateOf(0f) }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            note.references.forEach { ref ->
-                                key(ref.id) {
-                                    val isMissing = ref.isTargetMissing
-                                    val isInTrash = ref.isTargetInTrash
-                                    val isDraggingRef = draggingRefId == ref.id
-                                    val titleText = when {
-                                        isMissing -> stringResource(R.string.editor_ref_missing)
-                                        ref.targetTitle.isNotBlank() -> ref.targetTitle
-                                        else -> null
-                                    }
-                                    val subtitleText = when {
-                                        isMissing -> null
-                                        isInTrash && ref.targetPreview.isNotBlank() ->
-                                            "${stringResource(R.string.editor_ref_in_trash)} · ${ref.targetPreview}"
-                                        isInTrash -> stringResource(R.string.editor_ref_in_trash)
-                                        ref.targetPreview.isNotBlank() -> ref.targetPreview
-                                        else -> null
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .zIndex(if (isDraggingRef) 1f else 0f)
-                                            .onSizeChanged { size -> refItemHeights[ref.id] = size.height }
-                                            .graphicsLayer {
-                                                if (isDraggingRef) {
-                                                    translationY = refDragOffsetY
-                                                    scaleX = 1.02f
-                                                    scaleY = 1.02f
-                                                    shadowElevation = 8f
-                                                }
-                                            }
-                                    ) {
-                                        if (note.references.size > 1) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DragIndicator,
-                                                contentDescription = stringResource(R.string.editor_move_up),
-                                                tint = if (isDraggingRef) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                modifier = Modifier
-                                                    .size(28.dp)
-                                                    .pointerInput(ref.id) {
-                                                        detectVerticalDragGestures(
-                                                            onDragStart = {
-                                                                draggingRefId = ref.id
-                                                                refDragOffsetY = 0f
-                                                                refHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            },
-                                                            onDragEnd = {
-                                                                draggingRefId = null
-                                                                refDragOffsetY = 0f
-                                                            },
-                                                            onDragCancel = {
-                                                                draggingRefId = null
-                                                                refDragOffsetY = 0f
-                                                            },
-                                                            onVerticalDrag = { change, dragAmount ->
-                                                                change.consume()
-                                                                refDragOffsetY += dragAmount
-                                                                val currentList = latestRefs
-                                                                var currentIndex = currentList.indexOfFirst { it.id == ref.id }
-                                                                if (currentIndex < 0) return@detectVerticalDragGestures
-
-                                                                val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-                                                                } else {
-                                                                    HapticFeedbackConstants.CLOCK_TICK
-                                                                }
-
-                                                                while (currentIndex < currentList.lastIndex) {
-                                                                    val nextItem = currentList[currentIndex + 1]
-                                                                    val nextHeight = (refItemHeights[nextItem.id] ?: 0).toFloat()
-                                                                    if (nextHeight <= 0f || refDragOffsetY <= nextHeight / 2f) break
-                                                                    history.moveReference(ref.id, nextItem.id)
-                                                                    refDragOffsetY -= nextHeight
-                                                                    currentIndex++
-                                                                    refView.performHapticFeedback(tickConstant)
-                                                                }
-
-                                                                while (currentIndex > 0) {
-                                                                    val prevItem = currentList[currentIndex - 1]
-                                                                    val prevHeight = (refItemHeights[prevItem.id] ?: 0).toFloat()
-                                                                    if (prevHeight <= 0f || refDragOffsetY >= -prevHeight / 2f) break
-                                                                    history.moveReference(ref.id, prevItem.id)
-                                                                    refDragOffsetY += prevHeight
-                                                                    currentIndex--
-                                                                    refView.performHapticFeedback(tickConstant)
-                                                                }
-                                                            }
+                            orderedBlockKeys.forEach { blockKey ->
+                                key(blockKey) {
+                                    val isDraggingBlock = draggingBlockKey == blockKey
+                                    val isSettlingBlock = settlingBlockKey == blockKey
+                                    val blockScale by animateFloatAsState(
+                                        targetValue = if (isDraggingBlock) 1.02f else 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.85f,
+                                            stiffness = 500f
+                                        ),
+                                        label = "blockDragScale"
+                                    )
+                                    val blockElevation by animateFloatAsState(
+                                        targetValue = if (isDraggingBlock) 8f else 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.85f,
+                                            stiffness = 500f
+                                        ),
+                                        label = "blockDragElevation"
+                                    )
+                                    val dragHandleMod = if (canReorderBlocks) {
+                                        Modifier
+                                            .size(30.dp)
+                                            .pointerInput(blockKey) {
+                                                detectVerticalDragGestures(
+                                                    onDragStart = {
+                                                        settlingBlockKey = null
+                                                        draggingBlockKey = blockKey
+                                                        blockDragOffsetY = 0f
+                                                        blockHaptics.performHapticFeedback(
+                                                            HapticFeedbackType.LongPress
                                                         )
+                                                    },
+                                                    onDragEnd = { finishBlockDrag() },
+                                                    onDragCancel = { finishBlockDrag() },
+                                                    onVerticalDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        blockDragOffsetY += dragAmount
+                                                        val currentKeys = latestBlockKeys
+                                                        val currentIndex =
+                                                            currentKeys.indexOf(blockKey)
+                                                        if (currentIndex < 0) return@detectVerticalDragGestures
+
+                                                        val tickConstant =
+                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                                HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                            } else {
+                                                                HapticFeedbackConstants.CLOCK_TICK
+                                                            }
+
+                                                        if (dragAmount > 0f && currentIndex < currentKeys.lastIndex) {
+                                                            val nextKey =
+                                                                currentKeys[currentIndex + 1]
+                                                            val nextHeight =
+                                                                (blockHeights[nextKey]
+                                                                    ?: 0).toFloat()
+                                                            if (nextHeight > 0f && blockDragOffsetY > nextHeight * 0.55f) {
+                                                                history.moveBlock(
+                                                                    currentIndex,
+                                                                    currentIndex + 1
+                                                                )
+                                                                blockDragOffsetY -= nextHeight
+                                                                blockView.performHapticFeedback(
+                                                                    tickConstant
+                                                                )
+                                                            }
+                                                        } else if (dragAmount < 0f && currentIndex > 0) {
+                                                            val prevKey =
+                                                                currentKeys[currentIndex - 1]
+                                                            val prevHeight =
+                                                                (blockHeights[prevKey]
+                                                                    ?: 0).toFloat()
+                                                            if (prevHeight > 0f && blockDragOffsetY < -prevHeight * 0.55f) {
+                                                                history.moveBlock(
+                                                                    currentIndex,
+                                                                    currentIndex - 1
+                                                                )
+                                                                blockDragOffsetY += prevHeight
+                                                                blockView.performHapticFeedback(
+                                                                    tickConstant
+                                                                )
+                                                            }
+                                                        }
                                                     }
-                                                    .padding(4.dp)
+                                                )
+                                            }
+                                            .padding(5.dp)
+                                    } else {
+                                        null
+                                    }
+
+                                    val blockWrapperModifier = Modifier
+                                        .fillMaxWidth()
+                                        .zIndex(if (isDraggingBlock || isSettlingBlock) 1f else 0f)
+                                        .onSizeChanged { size ->
+                                            blockHeights[blockKey] = size.height
+                                        }
+                                        .graphicsLayer {
+                                            translationY = when {
+                                                isDraggingBlock -> blockDragOffsetY
+                                                isSettlingBlock -> blockSettleOffset.value
+                                                else -> 0f
+                                            }
+                                            scaleX = blockScale
+                                            scaleY = blockScale
+                                            shadowElevation = blockElevation
+                                        }
+
+                                    if (blockKey == EditorBlockKeys.TODO_LIST && note.todoItems.isNotEmpty()) {
+                                        TodoSection(
+                                            items = note.todoItems,
+                                            showBlockReorderControls = canReorderBlocks,
+                                            blockDragHandleModifier = dragHandleMod,
+                                            isBlockDragging = isDraggingBlock,
+                                            itemVisualTransformation = { itemId ->
+                                                highlightTransformation(EditorFieldKeys.todoKey(itemId))
+                                            },
+                                            cursorRestoration = uiState.cursorRestoration,
+                                            fontSizeSp = editorFontSizeSp,
+                                            onToggle = { history.toggleTodoItem(it) },
+                                            onTextChange = { id, text, selectionBefore, selectionAfter ->
+                                                history.updateTodoText(id, text, selectionBefore, selectionAfter)
+                                            },
+                                            onMoveItem = { fromIdx, toIdx -> history.moveTodoItem(fromIdx, toIdx) },
+                                            onRemove = { history.removeTodoItem(it) },
+                                            onAddItem = { history.addTodoItem("") },
+                                            modifier = blockWrapperModifier.onGloballyPositioned {
+                                                matchTargetCoords[EditorBlockKeys.TODO_LIST] = it
+                                            }
+                                        )
+                                    } else {
+                                        val entry = daysByKey[blockKey]
+                                        if (entry != null) {
+                                            EditableDaysCard(
+                                                entry = entry,
+                                                dragHandleModifier = dragHandleMod,
+                                                isDragging = isDraggingBlock,
+                                                labelVisualTransformation = highlightTransformation(
+                                                    EditorFieldKeys.daysKey(entry.id)
+                                                ),
+                                                cursorRestoration = uiState.cursorRestoration,
+                                                onLabelChange = { label, selectionBefore, selectionAfter ->
+                                                    history.updateDaysEntry(
+                                                        entry = entry.copy(label = label, mode = DaysMode.AUTO),
+                                                        selectionBefore = selectionBefore,
+                                                        selectionAfter = selectionAfter
+                                                    )
+                                                },
+                                                onChange = { updated ->
+                                                    ensureNotificationPermissionIfNeeded(updated)
+                                                    history.updateDaysEntry(updated)
+                                                },
+                                                onRemove = { history.removeDaysEntry(entry.id) },
+                                                modifier = blockWrapperModifier.onGloballyPositioned {
+                                                    matchTargetCoords[blockKey] = it
+                                                }
                                             )
                                         }
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = if (isMissing) {
-                                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .clickable { openReferencedNote(ref) }
-                                        ) {
+                                    }
+                                }
+                            }
+
+                            if (imageAttachments.isNotEmpty()) {
+                                ImageAttachmentsGrid(
+                                    images = imageAttachments,
+                                    resolveFile = attachmentStore::fileFor,
+                                    onOpenImage = { viewingImage = it },
+                                    onRemoveImage = { history.removeAttachment(it.id) },
+                                ) { fromId, toId -> history.moveAttachment(fromId, toId) }
+                            }
+
+                            if (audioAttachments.isNotEmpty()) {
+                                val audioHaptics = LocalHapticFeedback.current
+                                val audioView = LocalView.current
+                                val audioItemHeights = remember { mutableStateMapOf<String, Int>() }
+                                val latestAudioItems by rememberUpdatedState(audioAttachments)
+                                var draggingAudioId by remember { mutableStateOf<String?>(null) }
+                                var audioDragOffsetY by remember { mutableFloatStateOf(0f) }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    audioAttachments.forEach { attachment ->
+                                        key(attachment.id) {
+                                            val file = attachmentStore.fileFor(attachment)
+                                            val isDraggingAudio = draggingAudioId == attachment.id
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                                    .zIndex(if (isDraggingAudio) 1f else 0f)
+                                                    .onSizeChanged { size ->
+                                                        audioItemHeights[attachment.id] =
+                                                            size.height
+                                                    }
+                                                    .graphicsLayer {
+                                                        if (isDraggingAudio) {
+                                                            translationY = audioDragOffsetY
+                                                            scaleX = 1.02f
+                                                            scaleY = 1.02f
+                                                            shadowElevation = 8f
+                                                        }
+                                                    }
                                             ) {
-                                                Icon(
-                                                    imageVector = if (isMissing) Icons.Outlined.Link else Icons.Outlined.Description,
-                                                    contentDescription = null,
-                                                    tint = if (isMissing) {
-                                                        MaterialTheme.colorScheme.error
-                                                    } else {
-                                                        MaterialTheme.colorScheme.primary
-                                                    },
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                Spacer(Modifier.width(10.dp))
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    if (titleText != null) {
-                                                        Text(
-                                                            text = titleText,
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            color = if (isMissing) {
-                                                                MaterialTheme.colorScheme.onErrorContainer
-                                                            } else {
-                                                                MaterialTheme.colorScheme.onSurface
-                                                            },
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    if (subtitleText != null) {
-                                                        Text(
-                                                            text = subtitleText,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = previewMaxLines,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                                IconButton(onClick = { history.removeReference(ref.id) }) {
+                                                if (audioAttachments.size > 1) {
                                                     Icon(
-                                                        imageVector = Icons.Outlined.Close,
-                                                        contentDescription = stringResource(R.string.editor_ref_remove),
-                                                        modifier = Modifier.size(18.dp)
+                                                        imageVector = Icons.Rounded.DragIndicator,
+                                                        contentDescription = stringResource(R.string.editor_move_up),
+                                                        tint = if (isDraggingAudio) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                        modifier = Modifier
+                                                            .size(28.dp)
+                                                            .pointerInput(attachment.id) {
+                                                                detectVerticalDragGestures(
+                                                                    onDragStart = {
+                                                                        draggingAudioId =
+                                                                            attachment.id
+                                                                        audioDragOffsetY = 0f
+                                                                        audioHaptics.performHapticFeedback(
+                                                                            HapticFeedbackType.LongPress
+                                                                        )
+                                                                    },
+                                                                    onDragEnd = {
+                                                                        draggingAudioId = null
+                                                                        audioDragOffsetY = 0f
+                                                                    },
+                                                                    onDragCancel = {
+                                                                        draggingAudioId = null
+                                                                        audioDragOffsetY = 0f
+                                                                    },
+                                                                    onVerticalDrag = { change, dragAmount ->
+                                                                        change.consume()
+                                                                        audioDragOffsetY += dragAmount
+                                                                        val currentList =
+                                                                            latestAudioItems
+                                                                        var currentIndex =
+                                                                            currentList.indexOfFirst { it.id == attachment.id }
+                                                                        if (currentIndex < 0) return@detectVerticalDragGestures
+
+                                                                        val tickConstant =
+                                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                                                HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                                            } else {
+                                                                                HapticFeedbackConstants.CLOCK_TICK
+                                                                            }
+
+                                                                        while (currentIndex < currentList.lastIndex) {
+                                                                            val nextItem =
+                                                                                currentList[currentIndex + 1]
+                                                                            val nextHeight =
+                                                                                (audioItemHeights[nextItem.id]
+                                                                                    ?: 0).toFloat()
+                                                                            if (nextHeight <= 0f || audioDragOffsetY <= nextHeight / 2f) break
+                                                                            history.moveAttachment(
+                                                                                attachment.id,
+                                                                                nextItem.id
+                                                                            )
+                                                                            audioDragOffsetY -= nextHeight
+                                                                            currentIndex++
+                                                                            audioView.performHapticFeedback(
+                                                                                tickConstant
+                                                                            )
+                                                                        }
+
+                                                                        while (currentIndex > 0) {
+                                                                            val prevItem =
+                                                                                currentList[currentIndex - 1]
+                                                                            val prevHeight =
+                                                                                (audioItemHeights[prevItem.id]
+                                                                                    ?: 0).toFloat()
+                                                                            if (prevHeight <= 0f || audioDragOffsetY >= -prevHeight / 2f) break
+                                                                            history.moveAttachment(
+                                                                                attachment.id,
+                                                                                prevItem.id
+                                                                            )
+                                                                            audioDragOffsetY += prevHeight
+                                                                            currentIndex--
+                                                                            audioView.performHapticFeedback(
+                                                                                tickConstant
+                                                                            )
+                                                                        }
+                                                                    }
+                                                                )
+                                                            }
+                                                            .padding(4.dp)
                                                     )
+                                                }
+                                                AudioPlayerCard(
+                                                    attachment = attachment,
+                                                    playbackState = playbackState,
+                                                    onTogglePlay = {
+                                                        audioPlayback.togglePlay(
+                                                            key = attachment.id,
+                                                            filePath = file.absolutePath,
+                                                            title = attachment.displayName,
+                                                            knownDurationMs = attachment.durationMs
+                                                        )
+                                                    },
+                                                    onSeekTo = { audioPlayback.seekTo(it) },
+                                                    onRename = { newName ->
+                                                        history.renameAttachment(
+                                                            attachment.id,
+                                                            newName
+                                                        )
+                                                    },
+                                                    onRemove = {
+                                                        if (playbackState.activeKey == attachment.id) {
+                                                            audioPlayback.stop()
+                                                        }
+                                                        history.removeAttachment(attachment.id)
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (note.references.isNotEmpty()) {
+                                val refHaptics = LocalHapticFeedback.current
+                                val refView = LocalView.current
+                                val refItemHeights = remember { mutableStateMapOf<String, Int>() }
+                                val latestRefs by rememberUpdatedState(note.references)
+                                var draggingRefId by remember { mutableStateOf<String?>(null) }
+                                var refDragOffsetY by remember { mutableFloatStateOf(0f) }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    note.references.forEach { ref ->
+                                        key(ref.id) {
+                                            val isMissing = ref.isTargetMissing
+                                            val isInTrash = ref.isTargetInTrash
+                                            val isDraggingRef = draggingRefId == ref.id
+                                            val titleText = when {
+                                                isMissing -> stringResource(R.string.editor_ref_missing)
+                                                ref.targetTitle.isNotBlank() -> ref.targetTitle
+                                                else -> null
+                                            }
+                                            val subtitleText = when {
+                                                isMissing -> null
+                                                isInTrash && ref.targetPreview.isNotBlank() ->
+                                                    "${stringResource(R.string.editor_ref_in_trash)} · ${ref.targetPreview}"
+
+                                                isInTrash -> stringResource(R.string.editor_ref_in_trash)
+                                                ref.targetPreview.isNotBlank() -> ref.targetPreview
+                                                else -> null
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .zIndex(if (isDraggingRef) 1f else 0f)
+                                                    .onSizeChanged { size ->
+                                                        refItemHeights[ref.id] = size.height
+                                                    }
+                                                    .graphicsLayer {
+                                                        if (isDraggingRef) {
+                                                            translationY = refDragOffsetY
+                                                            scaleX = 1.02f
+                                                            scaleY = 1.02f
+                                                            shadowElevation = 8f
+                                                        }
+                                                    }
+                                            ) {
+                                                if (note.references.size > 1) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.DragIndicator,
+                                                        contentDescription = stringResource(R.string.editor_move_up),
+                                                        tint = if (isDraggingRef) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                        modifier = Modifier
+                                                            .size(28.dp)
+                                                            .pointerInput(ref.id) {
+                                                                detectVerticalDragGestures(
+                                                                    onDragStart = {
+                                                                        draggingRefId = ref.id
+                                                                        refDragOffsetY = 0f
+                                                                        refHaptics.performHapticFeedback(
+                                                                            HapticFeedbackType.LongPress
+                                                                        )
+                                                                    },
+                                                                    onDragEnd = {
+                                                                        draggingRefId = null
+                                                                        refDragOffsetY = 0f
+                                                                    },
+                                                                    onDragCancel = {
+                                                                        draggingRefId = null
+                                                                        refDragOffsetY = 0f
+                                                                    },
+                                                                    onVerticalDrag = { change, dragAmount ->
+                                                                        change.consume()
+                                                                        refDragOffsetY += dragAmount
+                                                                        val currentList = latestRefs
+                                                                        var currentIndex =
+                                                                            currentList.indexOfFirst { it.id == ref.id }
+                                                                        if (currentIndex < 0) return@detectVerticalDragGestures
+
+                                                                        val tickConstant =
+                                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                                                HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                                            } else {
+                                                                                HapticFeedbackConstants.CLOCK_TICK
+                                                                            }
+
+                                                                        while (currentIndex < currentList.lastIndex) {
+                                                                            val nextItem =
+                                                                                currentList[currentIndex + 1]
+                                                                            val nextHeight =
+                                                                                (refItemHeights[nextItem.id]
+                                                                                    ?: 0).toFloat()
+                                                                            if (nextHeight <= 0f || refDragOffsetY <= nextHeight / 2f) break
+                                                                            history.moveReference(
+                                                                                ref.id,
+                                                                                nextItem.id
+                                                                            )
+                                                                            refDragOffsetY -= nextHeight
+                                                                            currentIndex++
+                                                                            refView.performHapticFeedback(
+                                                                                tickConstant
+                                                                            )
+                                                                        }
+
+                                                                        while (currentIndex > 0) {
+                                                                            val prevItem =
+                                                                                currentList[currentIndex - 1]
+                                                                            val prevHeight =
+                                                                                (refItemHeights[prevItem.id]
+                                                                                    ?: 0).toFloat()
+                                                                            if (prevHeight <= 0f || refDragOffsetY >= -prevHeight / 2f) break
+                                                                            history.moveReference(
+                                                                                ref.id,
+                                                                                prevItem.id
+                                                                            )
+                                                                            refDragOffsetY += prevHeight
+                                                                            currentIndex--
+                                                                            refView.performHapticFeedback(
+                                                                                tickConstant
+                                                                            )
+                                                                        }
+                                                                    }
+                                                                )
+                                                            }
+                                                            .padding(4.dp)
+                                                    )
+                                                }
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (isMissing) {
+                                                        MaterialTheme.colorScheme.errorContainer.copy(
+                                                            alpha = 0.45f
+                                                        )
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                                    },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .clickable { openReferencedNote(ref) }
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(
+                                                                start = 12.dp,
+                                                                end = 4.dp,
+                                                                top = 8.dp,
+                                                                bottom = 8.dp
+                                                            )
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (isMissing) Icons.Outlined.Link else Icons.Outlined.Description,
+                                                            contentDescription = null,
+                                                            tint = if (isMissing) {
+                                                                MaterialTheme.colorScheme.error
+                                                            } else {
+                                                                MaterialTheme.colorScheme.primary
+                                                            },
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                        Spacer(Modifier.width(10.dp))
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            if (titleText != null) {
+                                                                Text(
+                                                                    text = titleText,
+                                                                    style = MaterialTheme.typography.titleSmall,
+                                                                    color = if (isMissing) {
+                                                                        MaterialTheme.colorScheme.onErrorContainer
+                                                                    } else {
+                                                                        MaterialTheme.colorScheme.onSurface
+                                                                    },
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                            if (subtitleText != null) {
+                                                                Text(
+                                                                    text = subtitleText,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    maxLines = previewMaxLines,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        }
+                                                        IconButton(onClick = {
+                                                            history.removeReference(
+                                                                ref.id
+                                                            )
+                                                        }) {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Close,
+                                                                contentDescription = stringResource(
+                                                                    R.string.editor_ref_remove
+                                                                ),
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    // Keep body field generously sized and clickable below without using weight inside verticalScroll.
-                    val editorBodyStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = editorFontSizeSp.sp,
-                        lineHeight = (editorFontSizeSp * 1.45f).sp
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 260.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = enterBodyInputMode
+                            // Keep body field generously sized and clickable below without using weight inside verticalScroll.
+                            val editorBodyStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = editorFontSizeSp.sp,
+                                lineHeight = (editorFontSizeSp * 1.45f).sp
                             )
-                            .padding(bottom = 32.dp)
-                    ) {
-                        PlainField(
-                            value = bodyFieldValue,
-                            onValueChange = { next ->
-                                bodyFieldValue = next
-                                if (next.text != note.body) {
-                                    history.updateBody(next.text)
-                                }
-                            },
-                            placeholder = stringResource(R.string.editor_body_hint),
-                            textStyle = editorBodyStyle,
-                            visualTransformation = highlightTransformation(FIELD_BODY),
-                            singleLine = false,
-                            onTextLayout = { fieldTextLayouts[FIELD_BODY] = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 220.dp)
-                                .focusRequester(bodyFocusRequester)
-                                .onGloballyPositioned {
-                                    matchTargetCoords[FIELD_BODY] = it
-                                }
-                        )
-                    }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 260.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = enterBodyInputMode
+                                    )
+                                    .padding(bottom = 32.dp)
+                            ) {
+                                PlainField(
+                                    value = bodyFieldValue,
+                                    onValueChange = { next ->
+                                        val previous = bodyFieldValue
+                                        bodyFieldValue = next
+                                        if (next.text != note.body) {
+                                            history.updateBody(
+                                                body = next.text,
+                                                selectionBefore = previous.selection.toEditorSelection(),
+                                                selectionAfter = next.selection.toEditorSelection()
+                                            )
+                                        }
+                                    },
+                                    placeholder = stringResource(R.string.editor_body_hint),
+                                    textStyle = editorBodyStyle,
+                                    visualTransformation = highlightTransformation(EditorFieldKeys.BODY),
+                                    singleLine = false,
+                                    onTextLayout = { fieldTextLayouts[EditorFieldKeys.BODY] = it },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 220.dp)
+                                        .focusRequester(bodyFocusRequester)
+                                        .onGloballyPositioned {
+                                            matchTargetCoords[EditorFieldKeys.BODY] = it
+                                        }
+                                )
+                            }
                         }
                     }
 
@@ -1541,9 +1689,14 @@ fun EditorScreen(
                         scope.launch {
                             val current = history.currentNote
                             if (history.isDirty || !isExistingNote) {
-                                repository.saveNote(current, runGc = false, touchUpdatedAt = history.isDirty)
+                                repository.saveNote(
+                                    current,
+                                    runGc = false,
+                                    touchUpdatedAt = history.isDirty
+                                )
                             }
-                            val pinned = NoteWidgetProvider.requestPinNoteWidget(context, current.id)
+                            val pinned =
+                                NoteWidgetProvider.requestPinNoteWidget(context, current.id)
                             if (!pinned) {
                                 snackbarHostState.showSnackbar(
                                     resources.getString(R.string.editor_pin_to_home_unsupported)
@@ -1575,7 +1728,11 @@ fun EditorScreen(
                             val current = history.currentNote
                             if (isExistingNote) {
                                 if (history.isDirty) {
-                                    repository.saveNote(current, runGc = false, touchUpdatedAt = true)
+                                    repository.saveNote(
+                                        current,
+                                        runGc = false,
+                                        touchUpdatedAt = true
+                                    )
                                 }
                                 repository.moveToTrash(listOf(current.id))
                                 attachmentStore.clearProtectedHashes(history.trackedAttachmentHashes())
@@ -1754,7 +1911,8 @@ private class HighlightSearchTransformation(
                 val found = lowerRaw.indexOf(lowerQuery, searchFrom)
                 if (found < 0) break
                 val end = found + lowerQuery.length
-                val isActive = activeRange != null && activeRange.first == found && activeRange.last + 1 == end
+                val isActive =
+                    activeRange != null && activeRange.first == found && activeRange.last + 1 == end
                 addStyle(
                     SpanStyle(
                         background = if (isActive) activeBg else matchBg,
@@ -1790,53 +1948,89 @@ private fun collectMatches(
         }
     }
 
-    scan(FIELD_TITLE, note.title)
+    scan(EditorFieldKeys.TITLE, note.title)
     val daysByKey = note.daysEntries.associateBy { EditorBlockKeys.daysKey(it.id) }
     orderedBlockKeys.forEach { key ->
         if (key == EditorBlockKeys.TODO_LIST) {
             note.todoItems.forEach { item ->
-                scan("$FIELD_TODO_PREFIX${item.id}", item.text)
+                scan("${EditorFieldKeys.TODO_PREFIX}${item.id}", item.text)
             }
         } else {
             daysByKey[key]?.let { entry ->
-                scan("$FIELD_DAYS_PREFIX${entry.id}", entry.label)
+                scan("${EditorFieldKeys.DAYS_PREFIX}${entry.id}", entry.label)
             }
         }
     }
-    scan(FIELD_BODY, note.body)
+    scan(EditorFieldKeys.BODY, note.body)
     return result
 }
 
-private const val FIELD_TITLE = "title"
-private const val FIELD_BODY = "body"
-private const val FIELD_TODO_PREFIX = "todo:"
-private const val FIELD_DAYS_PREFIX = "days:"
+private fun TextRange.toEditorSelection(): EditorSelection =
+    EditorSelection(start = start, end = end)
+
+private fun EditorSelection.toTextRange(maxLength: Int): TextRange {
+    val safe = clamped(maxLength)
+    return TextRange(start = safe.start, end = safe.end)
+}
 
 @Composable
 private fun PlainField(
     value: String,
-    onValueChange: (String) -> Unit,
+    onValueChange: (text: String, selectionBefore: EditorSelection, selectionAfter: EditorSelection) -> Unit,
     placeholder: String,
     textStyle: TextStyle,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean,
+    fieldKey: String? = null,
+    cursorRestoration: EditorCursorRestoration? = null,
     onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var textFieldValueState by remember { mutableStateOf(TextFieldValue(text = value)) }
-    val textFieldValue = if (textFieldValueState.text == value) {
-        textFieldValueState
-    } else {
-        textFieldValueState.copy(text = value)
+    val focusRequester = remember { FocusRequester() }
+    var textFieldValueState by remember {
+        mutableStateOf(
+            TextFieldValue(
+                text = value,
+                selection = TextRange(value.length)
+            )
+        )
+    }
+    var lastAppliedRevision by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(value, cursorRestoration) {
+        if (fieldKey != null &&
+            cursorRestoration != null &&
+            cursorRestoration.revision != lastAppliedRevision &&
+            cursorRestoration.cursor.fieldKey == fieldKey
+        ) {
+            lastAppliedRevision = cursorRestoration.revision
+            textFieldValueState = TextFieldValue(
+                text = value,
+                selection = cursorRestoration.cursor.selection.toTextRange(value.length),
+                composition = null
+            )
+            runCatching { focusRequester.requestFocus() }
+        } else if (textFieldValueState.text != value) {
+            val clamped = textFieldValueState.selection.end.coerceIn(0, value.length)
+            textFieldValueState = TextFieldValue(
+                text = value,
+                selection = TextRange(clamped),
+                composition = null
+            )
+        }
     }
 
     PlainField(
-        value = textFieldValue,
+        value = textFieldValueState,
         onValueChange = { newValue ->
-            val oldText = textFieldValue.text
+            val oldValue = textFieldValueState
             textFieldValueState = newValue
-            if (oldText != newValue.text) {
-                onValueChange(newValue.text)
+            if (oldValue.text != newValue.text) {
+                onValueChange(
+                    newValue.text,
+                    oldValue.selection.toEditorSelection(),
+                    newValue.selection.toEditorSelection()
+                )
             }
         },
         placeholder = placeholder,
@@ -1844,7 +2038,7 @@ private fun PlainField(
         visualTransformation = visualTransformation,
         singleLine = singleLine,
         onTextLayout = onTextLayout,
-        modifier = modifier
+        modifier = modifier.focusRequester(focusRequester)
     )
 }
 
@@ -1887,8 +2081,9 @@ private fun TodoSection(
     isBlockDragging: Boolean = false,
     itemVisualTransformation: (String) -> VisualTransformation,
     fontSizeSp: Int,
+    cursorRestoration: EditorCursorRestoration? = null,
     onToggle: (String) -> Unit,
-    onTextChange: (String, String) -> Unit,
+    onTextChange: (String, String, EditorSelection, EditorSelection) -> Unit,
     onMoveItem: (Int, Int) -> Unit,
     onRemove: (String) -> Unit,
     onAddItem: () -> Unit,
@@ -1988,18 +2183,21 @@ private fun TodoSection(
                                                 change.consume()
                                                 dragOffsetY += dragAmount
                                                 val currentList = latestItems
-                                                var currentIndex = currentList.indexOfFirst { it.id == item.id }
+                                                var currentIndex =
+                                                    currentList.indexOfFirst { it.id == item.id }
                                                 if (currentIndex < 0) return@detectVerticalDragGestures
 
-                                                val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-                                                } else {
-                                                    HapticFeedbackConstants.CLOCK_TICK
-                                                }
+                                                val tickConstant =
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                        HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                    } else {
+                                                        HapticFeedbackConstants.CLOCK_TICK
+                                                    }
 
                                                 while (currentIndex < currentList.lastIndex) {
                                                     val nextItem = currentList[currentIndex + 1]
-                                                    val nextHeight = (itemHeights[nextItem.id] ?: 0).toFloat()
+                                                    val nextHeight =
+                                                        (itemHeights[nextItem.id] ?: 0).toFloat()
                                                     if (nextHeight <= 0f || dragOffsetY <= nextHeight / 2f) break
                                                     latestOnMoveItem(currentIndex, currentIndex + 1)
                                                     dragOffsetY -= nextHeight
@@ -2009,7 +2207,8 @@ private fun TodoSection(
 
                                                 while (currentIndex > 0) {
                                                     val prevItem = currentList[currentIndex - 1]
-                                                    val prevHeight = (itemHeights[prevItem.id] ?: 0).toFloat()
+                                                    val prevHeight =
+                                                        (itemHeights[prevItem.id] ?: 0).toFloat()
                                                     if (prevHeight <= 0f || dragOffsetY >= -prevHeight / 2f) break
                                                     latestOnMoveItem(currentIndex, currentIndex - 1)
                                                     dragOffsetY += prevHeight
@@ -2028,7 +2227,9 @@ private fun TodoSection(
                         )
                         PlainField(
                             value = item.text,
-                            onValueChange = { onTextChange(item.id, it) },
+                            onValueChange = { text, selectionBefore, selectionAfter ->
+                                onTextChange(item.id, text, selectionBefore, selectionAfter)
+                            },
                             placeholder = stringResource(R.string.editor_todo_item_hint),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 color = if (item.isDone) {
@@ -2042,6 +2243,8 @@ private fun TodoSection(
                             ),
                             visualTransformation = itemVisualTransformation(item.id),
                             singleLine = false,
+                            fieldKey = EditorFieldKeys.todoKey(item.id),
+                            cursorRestoration = cursorRestoration,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
@@ -2129,36 +2332,45 @@ private fun ImageAttachmentsGrid(
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = {
                                                     draggingId = attachment.id
-                                                    dragOffset = androidx.compose.ui.geometry.Offset.Zero
-                                                    dragStartCenter = itemBounds[attachment.id]?.center
-                                                        ?: androidx.compose.ui.geometry.Offset.Zero
+                                                    dragOffset =
+                                                        androidx.compose.ui.geometry.Offset.Zero
+                                                    dragStartCenter =
+                                                        itemBounds[attachment.id]?.center
+                                                            ?: androidx.compose.ui.geometry.Offset.Zero
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 },
                                                 onDragEnd = {
                                                     draggingId = null
-                                                    dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                                                    dragOffset =
+                                                        androidx.compose.ui.geometry.Offset.Zero
                                                 },
                                                 onDragCancel = {
                                                     draggingId = null
-                                                    dragOffset = androidx.compose.ui.geometry.Offset.Zero
+                                                    dragOffset =
+                                                        androidx.compose.ui.geometry.Offset.Zero
                                                 },
                                                 onDrag = { change, dragAmount ->
                                                     change.consume()
                                                     dragOffset += dragAmount
                                                     val pointerCenter = dragStartCenter + dragOffset
-                                                    val target = latestImages.firstOrNull { candidate ->
-                                                        candidate.id != attachment.id &&
-                                                            itemBounds[candidate.id]?.contains(pointerCenter) == true
-                                                    } ?: return@detectDragGesturesAfterLongPress
-                                                    val targetCenter = itemBounds[target.id]?.center ?: return@detectDragGesturesAfterLongPress
+                                                    val target =
+                                                        latestImages.firstOrNull { candidate ->
+                                                            candidate.id != attachment.id &&
+                                                                    itemBounds[candidate.id]?.contains(
+                                                                        pointerCenter
+                                                                    ) == true
+                                                        } ?: return@detectDragGesturesAfterLongPress
+                                                    val targetCenter = itemBounds[target.id]?.center
+                                                        ?: return@detectDragGesturesAfterLongPress
                                                     latestOnMoveImage(attachment.id, target.id)
                                                     dragOffset = pointerCenter - targetCenter
                                                     dragStartCenter = targetCenter
-                                                    val tickConstant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                                        HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-                                                    } else {
-                                                        HapticFeedbackConstants.CLOCK_TICK
-                                                    }
+                                                    val tickConstant =
+                                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                            HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                                        } else {
+                                                            HapticFeedbackConstants.CLOCK_TICK
+                                                        }
                                                     view.performHapticFeedback(tickConstant)
                                                 }
                                             )
@@ -2206,7 +2418,6 @@ private fun ImageAttachmentsGrid(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SheetActionRow(
     icon: ImageVector,

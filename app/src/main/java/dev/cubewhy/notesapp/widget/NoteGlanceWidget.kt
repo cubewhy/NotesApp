@@ -1,5 +1,6 @@
 package dev.cubewhy.notesapp.widget
 
+import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
@@ -109,7 +110,7 @@ class NoteGlanceWidget : GlanceAppWidget() {
             val dataVersion by app.container.repository.dataVersion.collectAsState()
             val prefsVersion by NoteWidgetPrefs.version.collectAsState()
 
-            val (noteId, note, contentItems) = remember(stateNoteId, stateVersion, dataVersion, prefsVersion) {
+            val [noteId, note, contentItems] = remember(stateNoteId, stateVersion, dataVersion, prefsVersion) {
                 val resolvedId = stateNoteId?.takeIf { it.isNotBlank() }
                     ?: NoteWidgetPrefs.getNoteId(context, appWidgetId)
                 val resolvedNote = if (resolvedId != null) {
@@ -240,6 +241,7 @@ private fun PlaceholderWidget(
     }
 }
 
+@SuppressLint("RestrictedApi")
 @Composable
 private fun FullscreenDaysWidgetContent(
     context: Context,
@@ -366,7 +368,7 @@ private fun FullscreenDaysWidgetContent(
                                 fontWeight = FontWeight.Medium
                             ),
                             modifier = GlanceModifier
-                                .background(ColorProvider(Color(0x99000000)))
+                                .background(Color(0x99000000))
                                 .cornerRadius(10.dp)
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                             maxLines = 1
@@ -428,6 +430,7 @@ private fun FullscreenDaysWidgetContent(
     }
 }
 
+@SuppressLint("RestrictedApi")
 @Composable
 private fun PagerNavButton(
     label: String,
@@ -533,6 +536,7 @@ private fun NoteWidgetContent(
     }
 }
 
+@SuppressLint("RestrictedApi")
 @Composable
 private fun DaysWidgetRow(
     context: Context,
@@ -580,7 +584,7 @@ private fun DaysWidgetRow(
 private fun TodoWidgetRow(
     noteId: String,
     item: TodoItem,
-    openAction: androidx.glance.action.Action
+    openAction: Action
 ) {
     val params = actionParametersOf(
         ToggleTodoAction.KEY_NOTE_ID to noteId,
@@ -606,7 +610,7 @@ private fun TodoWidgetRow(
 private fun ImageWidgetRow(
     context: Context,
     file: File,
-    openAction: androidx.glance.action.Action
+    openAction: Action
 ) {
     val bitmap = decodeSampledBitmap(file, MAX_BITMAP_WIDTH, MAX_BITMAP_HEIGHT) ?: return
     Column(modifier = GlanceModifier.fillMaxWidth().clickable(openAction)) {
@@ -627,7 +631,7 @@ private fun ImageWidgetRow(
 private fun AudioWidgetRow(
     context: Context,
     attachment: NoteAttachment,
-    openAction: androidx.glance.action.Action
+    openAction: Action
 ) {
     val name = attachment.displayName.ifBlank { context.getString(R.string.audio_default_title) }
     Column(modifier = GlanceModifier.fillMaxWidth().clickable(openAction)) {
@@ -674,7 +678,7 @@ private fun AudioWidgetRow(
 @Composable
 private fun BodyWidgetRow(
     text: String,
-    openAction: androidx.glance.action.Action
+    openAction: Action
 ) {
     Column(modifier = GlanceModifier.fillMaxWidth().clickable(openAction)) {
         Text(

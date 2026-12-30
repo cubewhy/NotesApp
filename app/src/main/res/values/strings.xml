@@ -88,6 +88,7 @@
     <string name="editor_export_image">Export as image</string>
     <string name="editor_share_image">Share image</string>
     <string name="editor_share_image_title">Share Image</string>
+    <string name="export_today_date">Today: %1$s</string>
     <string name="editor_export_image_success">Image exported</string>
     <string name="editor_export_image_failed">Failed to export image</string>
     <string name="editor_mic_permission_denied">Microphone permission is required to record audio.</string>

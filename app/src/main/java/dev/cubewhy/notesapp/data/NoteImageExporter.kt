@@ -232,7 +232,13 @@ object NoteImageExporter {
             null
         }
         val primaryLayout = buildLayout(display.primaryText, primaryPaint, maxTextWidth, Layout.Alignment.ALIGN_CENTER)
-        val secondaryLayout = buildLayout(display.secondaryText, secondaryPaint, maxTextWidth, Layout.Alignment.ALIGN_CENTER)
+        val secondaryText = "${display.secondaryText} · ${formatTodayLabel(context)}"
+        val secondaryLayout = buildLayout(
+            secondaryText,
+            secondaryPaint,
+            maxTextWidth,
+            Layout.Alignment.ALIGN_CENTER
+        )
 
         val lineGap = dp(4f)
         var contentHeight = primaryLayout.height + lineGap + secondaryLayout.height
@@ -424,7 +430,16 @@ object NoteImageExporter {
         }
         val editedStr = context.getString(R.string.editor_saved_at, DateUtils.formatDateTime(note.updatedAt))
         val createdStr = context.getString(R.string.editor_created_at, DateUtils.formatDateTime(note.createdAt))
-        val metaLayout = buildLayout("$editedStr · $createdStr", metaPaint, contentWidth)
+        val metaText = buildString {
+            append(editedStr)
+            append(" · ")
+            append(createdStr)
+            if (note.daysEntries.isNotEmpty()) {
+                append(" · ")
+                append(formatTodayLabel(context))
+            }
+        }
+        val metaLayout = buildLayout(metaText, metaPaint, contentWidth)
 
         val gap = dp(6f)
         val totalHeight = (titleLayout?.height?.toFloat()?.plus(gap) ?: 0f) + metaLayout.height.toFloat()
@@ -440,6 +455,11 @@ object NoteImageExporter {
                 drawLayout(canvas, metaLayout, 0f, y)
             }
         }
+    }
+
+    private fun formatTodayLabel(context: Context): String {
+        val today = DateUtils.formatTodayDate()
+        return context.getString(R.string.export_today_date, today)
     }
 
     private fun buildDaysBlock(

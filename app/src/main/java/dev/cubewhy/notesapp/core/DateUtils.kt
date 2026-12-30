@@ -3,6 +3,7 @@ package dev.cubewhy.notesapp.core
 import android.content.res.Resources
 import dev.cubewhy.notesapp.R
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -82,6 +83,10 @@ object DateUtils {
         return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
             .format(Date(millis))
     }
+
+    fun formatTodayDate(): String = DateFormat
+            .getDateInstance(DateFormat.MEDIUM)
+            .format(Date())
 
     fun formatShortDate(millis: Long, locale: Locale = Locale.getDefault()): String {
         return DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(millis))
